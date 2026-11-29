@@ -2847,7 +2847,7 @@
 <script src="assets/js/app/sodb-v69-operations.js?v=bgh-signature-1"></script>
 <script src="assets/js/app/sodb-v69-print.js?v=a3-fit-1"></script>
 <script src="assets/js/app/sodb-v69-admin.js?v=phan-cong-1"></script>
-<script src="assets/js/app/sodb-v69-admin-students.js?v=phan-cong-2"></script>
+<script src="assets/js/app/sodb-v69-admin-students.js?v=gdtc-3"></script>
 <script src="assets/js/app/sodb-v69-admin-lessons.js?v=70.4.6.49.6.3.14"></script>
 <script src="assets/js/app/sodb-v70-lifecycle.js?v=70.4.6.49.6.3.27"></script>
 <script src="assets/js/app/sodb-v69-bgh.js?v=70.4.6.49.2"></script>
@@ -2869,5 +2869,20 @@
 <script src="assets/js/app/sodb-admin-tkb-weeks-v1.js?v=admin-tkb-weeks-1"></script>
 <script src="assets/js/app/sodb-admin-holidays-v1.js?v=holiday-1"></script>
 <script src="assets/js/app/sodb-phan-cong.js?v=2"></script>
+<dialog id="gdtc-dialog" aria-labelledby="gdtc-title" class="border rounded shadow p-4" style="width:min(30rem,94vw)">
+  <form id="gdtc-form">
+    <h5 id="gdtc-title">Chuyển nhóm GDTC</h5>
+    <p id="gdtc-student" class="text-muted"></p>
+    <label class="form-label" for="gdtc-old">Nhóm GDTC cũ</label>
+    <select id="gdtc-old" class="form-select mb-2" required></select>
+    <label class="form-label" for="gdtc-new">Nhóm GDTC mới</label>
+    <select id="gdtc-new" class="form-select mb-2" required></select>
+    <label class="form-label" for="gdtc-day">Ngày chuyển</label>
+    <input id="gdtc-day" type="date" class="form-control" required>
+    <p id="gdtc-message" class="my-2" role="status"></p>
+    <div class="d-flex gap-2 justify-content-end"><button type="button" id="gdtc-cancel" class="btn btn-outline-secondary">Đóng</button><button id="gdtc-save" class="btn btn-primary">Lưu chuyển nhóm</button></div>
+  </form>
+</dialog>
+<script src="assets/js/app/sodb-transfer-gdtc.js?v=1"></script>
 </body>
 </html>

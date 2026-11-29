@@ -1,7 +1,7 @@
 /* V70.4.6.26 - ADMIN STUDENT CRUD + TRANSFER CLASS */
 (function(){
   'use strict';
-  const state={rows:[],initialized:false,current:null,loading:false};
+  const state={rows:[],current:null,loadVersion:0};
   const $=id=>document.getElementById(id);
   const esc=v=>typeof escapeHtml==='function'?escapeHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
   const auth=()=>typeof getAdminAuthV69==='function'?getAdminAuthV69():{token:(window.adminDangNhapInfo&&adminDangNhapInfo.sessionToken)||''};
@@ -15,7 +15,9 @@
   async function ensureClasses(force=false){
     let list=classes();
     if((force||!list.length)&&typeof callSodbEdgeRpcV67==='function'){
-      try{const res=await callSodbEdgeRpcV67('getDanhSachLopMoiV29',[],20000);if(res?.success&&typeof applyClassCatalogV23==='function')applyClassCatalogV23(res);}catch(_e){}
+      const res=await callSodbEdgeRpcV67('getDanhSachLopMoiV29',[],20000);
+      if(!res?.success)throw new Error(res?.message||'Không tải được danh sách lớp.');
+      applyClassCatalogV23(res);
       list=classes();
     }
     const sel=$('studentAdminClassV704625');if(!sel)return;
@@ -34,24 +36,28 @@
       return `<tr><td class="text-center">${i+1}</td><td><code>${esc(r.maHs||'')}</code></td><td class="fw-semibold">${esc(r.hoTen||'')}</td><td>${esc(groups)}</td><td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="studentAdminEditV704625(decodeURIComponent('${encodeURIComponent(String(r.id||''))}'))">Sửa</button><button type="button" class="btn btn-sm btn-outline-warning me-1" onclick="studentAdminTransferV704626(decodeURIComponent('${encodeURIComponent(String(r.id||''))}'))">Chuyển lớp</button><button type="button" class="btn btn-sm btn-outline-danger" onclick="studentAdminDeleteV704625(decodeURIComponent('${encodeURIComponent(String(r.id||''))}'))">Xóa</button></td></tr>`;
     }).join('');
   }
-  async function load(force=false){
+  async function load(){
+    const version=++state.loadVersion;
+    state.rows=[];
     const lop=String($('studentAdminClassV704625')?.value||'').trim();
     const body=$('studentAdminBodyV704625'),status=$('studentAdminStatusV704625');
     if(!lop){state.rows=[];render();if(status)status.textContent='Chọn lớp để tải danh sách học sinh.';return;}
-    if(state.loading&&!force)return;state.loading=true;
+    if(status)status.textContent='Đang tải lớp '+lop+'…';
+    $('studentAdminCountV704625').textContent='Đang tải';
     if(body)body.innerHTML='<tr><td colspan="5" class="text-center text-muted py-4">Đang tải...</td></tr>';
     try{
       const res=await callSodbEdgeRpcV67('adminDanhSachHocSinhV704625',[lop,auth()],20000);
+      if(version!==state.loadVersion)return;
       if(!res?.success)throw new Error(res?.message||'Không tải được danh sách học sinh.');
       state.rows=Array.isArray(res.data)?res.data:[];render();
       if(status)status.textContent=`Năm học ${res.namHoc||''} · Lớp ${lop} · ${state.rows.length} học sinh đang học.`;
-    }catch(e){state.rows=[];render();if(status)status.textContent='Không tải được danh sách.';toast((e&&e.message)||String(e),'danger');}
-    finally{state.loading=false;}
+    }catch(e){if(version!==state.loadVersion)return;state.rows=[];render();if(status)status.textContent='Không tải được danh sách.';toast((e&&e.message)||String(e),'danger');}
+
   }
   async function init(force=false){
     if(!auth().token)return;
-    if(!state.initialized||force){await ensureClasses(force);state.initialized=true;}
-    const sel=$('studentAdminClassV704625');if(sel?.value)await load(force);
+    try{await ensureClasses(force);await load();}
+    catch(error){toast(error.message||String(error),'danger');}
   }
   function openAdd(){
     const lop=String($('studentAdminClassV704625')?.value||'').trim();if(!lop){toast('Vui lòng chọn lớp trước khi thêm học sinh.','warning');return;}

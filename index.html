@@ -1732,6 +1732,9 @@
                 <button class="nav-link active" id="pills-check-tab" data-bs-toggle="pill" data-bs-target="#pills-check" type="button">Kiểm tra dữ liệu</button>
               </li>
               <li class="nav-item me-2" role="presentation">
+                <button class="nav-link" id="assignment-tab" data-bs-toggle="pill" data-bs-target="#assignment-panel" type="button" aria-controls="assignment-panel">Phân công</button>
+              </li>
+              <li class="nav-item me-2" role="presentation">
                 <button class="nav-link" id="admin-governance-tab-v699" data-bs-toggle="pill" data-bs-target="#pills-governance-v699" type="button" onclick="loadDataGovernanceV699(false)">Quản trị dữ liệu</button>
               </li>
               <li class="nav-item me-2" role="presentation">
@@ -1776,6 +1779,15 @@
             </ul>
 
             <div class="tab-content app-subtab-content-v6952" id="pills-tabContent">
+              <div class="tab-pane fade" id="assignment-panel" role="tabpanel" aria-labelledby="assignment-tab">
+                <h5 class="fw-bold text-primary mb-3">Phân công giáo viên</h5>
+                <details id="assignment-class-management" class="mb-3 border rounded p-3">
+                  <summary class="fw-semibold">Quản lý lớp và học sinh</summary>
+                  <div id="assignment-roster" class="mt-3"></div>
+                  <div id="assignment-class-editor"></div>
+                </details>
+                <div id="assignment-form"></div>
+              </div>
               <!-- V69.6: ADMIN MASTER DATA -->
               <div class="tab-pane fade" id="pills-master-data-v696" role="tabpanel" aria-labelledby="admin-master-data-tab-v696">
                 <div class="master-admin-v696">
@@ -1825,7 +1837,10 @@
                           <div class="col-md-3"><label class="form-label small fw-bold">Môn *</label><input id="masterAssignSubjectV696" list="masterSubjectListV696" class="form-control"></div>
                           <div class="col-md-2"><label class="form-label small fw-bold">Trạng thái</label><select id="masterAssignStatusV696" class="form-select"><option>Đang dùng</option><option>Ngừng</option></select></div>
                           <div class="col-md-4"><label class="form-label small fw-bold">Ghi chú</label><input id="masterAssignNoteV696" class="form-control"></div>
-                          <div class="col-md-9"><label class="form-label small fw-bold">Danh sách lớp * <span class="text-muted fw-normal">(Ctrl/⌘ để chọn nhiều)</span></label><select id="masterAssignClassesV696" class="form-select" multiple size="7"></select></div>
+                          <div class="col-md-9"><label for="assignment-class-filter" class="form-label small fw-bold">Chọn lớp dạy *</label>
+                            <input id="assignment-class-filter" type="search" class="form-control mb-2" placeholder="Tìm tên lớp hoặc nhóm sổ" oninput="renderAssignmentClassPicker()">
+                            <select id="masterAssignClassesV696" multiple hidden></select>
+                            <div id="assignment-class-options" class="d-flex flex-wrap gap-2 overflow-auto" style="max-height:16rem" role="group" aria-label="Các lớp được phân công"></div></div>
                           <div class="col-md-3 d-flex align-items-end h-100"><button class="btn btn-primary w-100 fw-bold mt-md-4" type="button" onclick="saveMasterAssignmentV696()">Lưu phân công</button></div>
                         </div>
                       </div>
@@ -2303,16 +2318,16 @@
               <div class="tab-pane fade" id="pills-roster" role="tabpanel">
                 <h6 class="fw-bold mb-1">Học sinh & phân nhóm</h6><div class="small text-muted mb-3"><b>Supabase là nguồn chuẩn</b> cho học sinh lớp chính khóa và thành viên các lớp/nhóm Chuyên đề - GDTC.</div>
 
-                <div class="card border-primary-subtle mb-4">
+                <div class="card border-primary-subtle mb-4" id="student-roster-editor">
                   <div class="card-header bg-primary-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div><div class="fw-bold text-primary">Quản lý danh sách học sinh trực tiếp</div><div class="small text-muted">Chọn lớp, tìm theo mã/họ tên và Thêm · Sửa · Xóa ngay trên web.</div></div>
+                    <div><div class="fw-bold text-primary">Danh sách học sinh theo lớp chính</div><div class="small text-muted">Chọn lớp, tìm theo mã/họ tên và Thêm · Sửa · Xóa ngay trên web.</div></div>
                     <span id="studentAdminCountV704625" class="badge text-bg-primary">0 học sinh</span>
                   </div>
                   <div class="card-body">
                     <div class="row g-2 align-items-end mb-3">
                       <div class="col-md-4"><label class="form-label small fw-bold">Lớp</label><select id="studentAdminClassV704625" class="form-select" onchange="studentAdminLoadV704625(true)"><option value="">-- Chọn lớp --</option></select></div>
                       <div class="col-md-4"><label class="form-label small fw-bold">Tìm học sinh</label><input id="studentAdminSearchV704625" class="form-control" placeholder="Nhập họ tên hoặc mã HS" oninput="studentAdminRenderV704625()"></div>
-                      <div class="col-md-4 d-flex gap-2"><button type="button" class="btn btn-outline-primary flex-fill" onclick="studentAdminInitV704625(true)">Làm mới</button><button type="button" class="btn btn-primary flex-fill fw-bold" onclick="studentAdminAddV704625()">+ Thêm học sinh</button></div>
+                      <div class="col-md-4 d-flex gap-2"><button type="button" class="btn btn-outline-primary flex-fill" onclick="studentAdminInitV704625(true)">Tải lại danh sách lớp</button><button type="button" class="btn btn-primary flex-fill fw-bold" onclick="studentAdminAddV704625()">+ Thêm học sinh</button></div>
                     </div>
                     <div id="studentAdminStatusV704625" class="small text-muted mb-2">Chọn lớp để tải danh sách học sinh.</div>
                     <div class="table-responsive" style="max-height:460px">
@@ -2831,12 +2846,12 @@
 <script src="assets/js/app/sodb-teaching-v704649.js?v=bgh-signature-4"></script>
 <script src="assets/js/app/sodb-v69-operations.js?v=bgh-signature-1"></script>
 <script src="assets/js/app/sodb-v69-print.js?v=a3-fit-1"></script>
-<script src="assets/js/app/sodb-v69-admin.js?v=catalog-20261027-2"></script>
-<script src="assets/js/app/sodb-v69-admin-students.js?v=70.4.6.49.2"></script>
+<script src="assets/js/app/sodb-v69-admin.js?v=phan-cong-1"></script>
+<script src="assets/js/app/sodb-v69-admin-students.js?v=phan-cong-2"></script>
 <script src="assets/js/app/sodb-v69-admin-lessons.js?v=70.4.6.49.6.3.14"></script>
 <script src="assets/js/app/sodb-v70-lifecycle.js?v=70.4.6.49.6.3.27"></script>
 <script src="assets/js/app/sodb-v69-bgh.js?v=70.4.6.49.2"></script>
-<script src="assets/js/app/sodb-v69-masterdata.js?v=70.4.6.49.2"></script>
+<script src="assets/js/app/sodb-v69-masterdata.js?v=phan-cong-1"></script>
 <script src="assets/js/app/sodb-v69-control.js?v=admin-tkb-weeks-1"></script>
 <script src="assets/js/app/sodb-v69-v694.js?v=70.4.6.49.2"></script>
 <script src="assets/js/app/sodb-v69-v695.js?v=bo-canh-bao-qua-han-tuan10-20261029"></script>
@@ -2853,5 +2868,6 @@
 <script src="assets/js/app/sodb-linked-import-v27.js?v=70.4.6.49.6.3.27"></script>
 <script src="assets/js/app/sodb-admin-tkb-weeks-v1.js?v=admin-tkb-weeks-1"></script>
 <script src="assets/js/app/sodb-admin-holidays-v1.js?v=holiday-1"></script>
+<script src="assets/js/app/sodb-phan-cong.js?v=2"></script>
 </body>
 </html>

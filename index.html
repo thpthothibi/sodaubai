@@ -320,7 +320,7 @@
       <section class="workspace-book no-print" aria-label="Sổ đầu bài theo tuần">
         <div class="workspace-book-head"><div class="workspace-section-title"><span class="workspace-title-icon" data-icon="book"></span><div><h2>Xem sổ đầu bài</h2><p>Theo dõi và tra cứu tình hình giảng dạy của lớp theo từng tuần</p></div></div><div class="workspace-week-nav"><button type="button" class="btn btn-outline-primary" data-week-step="-1">‹ <span>Tuần trước</span></button><button type="button" class="btn btn-primary" data-week-step="today"><span data-icon="calendar"></span> Tuần này</button><button type="button" class="btn btn-outline-primary" data-week-step="1"><span>Tuần sau</span> ›</button></div></div>
         <div id="workspaceFilterMount"></div>
-        <div class="workspace-book-toolbar"><strong id="workspaceWeekRange">Chọn lớp và tuần để xem sổ</strong><label class="workspace-status-filter"><span data-icon="filter"></span><span class="visually-hidden">Lọc trạng thái tiết học</span><select id="workspaceStatus" class="form-select"><option value="ALL">Tất cả trạng thái</option><option value="REVIEW">Cần rà soát</option><option value="NGHI">Nghỉ</option><option value="GV_VANG">GV vắng</option><option value="BO_TIET">Bỏ tiết</option><option value="DAY_THAY">Dạy thay</option><option value="DAY_BU">Dạy bù</option><option value="HOAN_DOI">Đổi tiết</option><option value="MIXED">Tiết trộn</option></select></label></div>
+        <div class="workspace-book-toolbar"><strong id="workspaceWeekRange">Chọn lớp và tuần để xem sổ</strong><label class="workspace-status-filter"><span data-icon="filter"></span><span class="visually-hidden">Lọc trạng thái tiết học</span><select id="workspaceStatus" class="form-select"><option value="ALL">Tất cả trạng thái</option><option value="REVIEW">Cần rà soát</option><option value="NGHI">Nghỉ</option><option value="GV_VANG">GV vắng</option><option value="BO_TIET">Bỏ tiết</option><option value="DAY_THAY">Dạy thay</option><option value="DAY_TRUOC">Dạy trước môn khác</option><option value="DAY_BU">Dạy bù</option><option value="HOAN_DOI">Đổi tiết</option><option value="MIXED">Tiết trộn</option></select></label></div>
         <div id="workspaceMetrics" class="workspace-metrics"></div>
         <div id="bghReviewBarV7044" class="alert alert-info no-print" hidden></div>
         <div id="workspaceBookStatus" class="workspace-book-status" role="status" aria-live="polite">Chọn lớp, tuần và bấm Xem sổ để tải dữ liệu.</div>
@@ -1466,7 +1466,7 @@
               <div class="card border mb-3"><div class="card-header bg-light fw-bold">Tạo hồ sơ điều hành</div><div class="card-body">
                 <input type="hidden" id="opAbsenceIdV693">
                 <div class="row g-2 align-items-end mb-2">
-                  <div class="col-md-3"><label class="form-label fw-semibold">Loại nghiệp vụ</label><select id="opTypeV693" class="form-select" onchange="doiLoaiDieuHanhV693()"><option value="DAY_THAY">Dạy thay</option><option value="DAY_BU">Dạy bù</option><option value="HOAN_DOI">Hoán đổi tiết</option><option value="LIEN_KET">Tiết chương trình liên kết</option></select></div>
+                  <div class="col-md-3"><label class="form-label fw-semibold">Loại nghiệp vụ</label><select id="opTypeV693" class="form-select" onchange="doiLoaiDieuHanhV693()"><option value="DAY_THAY">Dạy thay</option><option value="DAY_TRUOC">Dạy trước môn khác</option><option value="DAY_BU">Dạy bù</option><option value="HOAN_DOI">Hoán đổi tiết</option><option value="LIEN_KET">Tiết chương trình liên kết</option></select></div>
                   <div class="col-md-9"><label class="form-label fw-semibold">Lý do / căn cứ</label><input id="opReasonV693" class="form-control" placeholder="VD: GV nghỉ phép; bố trí bù tiết ngày...; thống nhất hoán đổi giữa hai giáo viên..."></div>
                 </div>
                 <div id="opSingleV693">
@@ -1502,7 +1502,7 @@
                 </div>
                 <div class="text-end mt-3"><button class="btn btn-primary fw-bold" type="button" onclick="luuDieuHanhV693()">Lưu hồ sơ điều hành</button></div>
               </div></div>
-              <div class="row g-2 align-items-end mb-2"><div class="col-md-2"><label class="form-label small">Từ ngày</label><input type="date" id="opFilterFromV693" class="form-control"></div><div class="col-md-2"><label class="form-label small">Đến ngày</label><input type="date" id="opFilterToV693" class="form-control"></div><div class="col-md-2"><label class="form-label small">Loại</label><select id="opFilterTypeV693" class="form-select"><option value="ALL">Tất cả</option><option value="DAY_THAY">Dạy thay</option><option value="DAY_BU">Dạy bù</option><option value="HOAN_DOI">Hoán đổi</option><option value="LIEN_KET">Chương trình liên kết</option></select></div><div class="col-md-2"><label class="form-label small">Trạng thái</label><select id="opFilterStatusV693" class="form-select"><option value="ALL">Tất cả</option><option value="CHO_DUYET">Chờ duyệt</option><option value="DA_DUYET">Đã duyệt</option><option value="HOAN_THANH">Hoàn thành</option><option value="TU_CHOI">Từ chối</option><option value="HUY">Hủy</option></select></div><div class="col-md-2"><button class="btn btn-outline-primary w-100" onclick="taiDieuHanhV693()">Tra cứu</button></div></div>
+              <div class="row g-2 align-items-end mb-2"><div class="col-md-2"><label class="form-label small">Từ ngày</label><input type="date" id="opFilterFromV693" class="form-control"></div><div class="col-md-2"><label class="form-label small">Đến ngày</label><input type="date" id="opFilterToV693" class="form-control"></div><div class="col-md-2"><label class="form-label small">Loại</label><select id="opFilterTypeV693" class="form-select"><option value="ALL">Tất cả</option><option value="DAY_THAY">Dạy thay</option><option value="DAY_TRUOC">Dạy trước môn khác</option><option value="DAY_BU">Dạy bù</option><option value="HOAN_DOI">Hoán đổi</option><option value="LIEN_KET">Chương trình liên kết</option></select></div><div class="col-md-2"><label class="form-label small">Trạng thái</label><select id="opFilterStatusV693" class="form-select"><option value="ALL">Tất cả</option><option value="CHO_DUYET">Chờ duyệt</option><option value="DA_DUYET">Đã duyệt</option><option value="HOAN_THANH">Hoàn thành</option><option value="TU_CHOI">Từ chối</option><option value="HUY">Hủy</option></select></div><div class="col-md-2"><button class="btn btn-outline-primary w-100" onclick="taiDieuHanhV693()">Tra cứu</button></div></div>
               <div class="table-responsive" style="max-height:520px;overflow:auto"><table class="table table-sm table-bordered align-middle"><thead class="table-dark sticky-top"><tr><th>Hồ sơ</th><th>Loại</th><th>Tiết gốc</th><th>Tiết thực hiện</th><th>Người thực hiện</th><th>Trạng thái</th><th>Lý do</th><th>Xử lý</th></tr></thead><tbody id="opBodyV693"><tr><td colspan="8" class="text-center text-muted">Chưa tải dữ liệu.</td></tr></tbody></table></div>
             </div>
 
@@ -1659,7 +1659,7 @@
               <div class="card border mb-3"><div class="card-header bg-light d-flex justify-content-between align-items-center gap-2 flex-wrap"><strong>Báo cáo Điều hành nâng cao</strong><button class="btn btn-sm btn-outline-success fw-bold" type="button" onclick="exportAdvancedOperationsCsvV694()">Xuất CSV</button></div><div class="card-body">
                 <div class="row g-2 align-items-end">
                   <div class="col-md-2"><label class="form-label small">Từ ngày</label><input type="date" id="advReportFromV694" class="form-control"></div><div class="col-md-2"><label class="form-label small">Đến ngày</label><input type="date" id="advReportToV694" class="form-control"></div>
-                  <div class="col-md-2"><label class="form-label small">Loại</label><select id="advReportTypeV694" class="form-select"><option value="ALL">Tất cả</option><option value="DAY_THAY">Dạy thay</option><option value="DAY_BU">Dạy bù</option><option value="HOAN_DOI">Hoán đổi</option></select></div>
+                  <div class="col-md-2"><label class="form-label small">Loại</label><select id="advReportTypeV694" class="form-select"><option value="ALL">Tất cả</option><option value="DAY_THAY">Dạy thay</option><option value="DAY_TRUOC">Dạy trước môn khác</option><option value="DAY_BU">Dạy bù</option><option value="HOAN_DOI">Hoán đổi</option></select></div>
                   <div class="col-md-2"><label class="form-label small">Trạng thái</label><select id="advReportStatusV694" class="form-select"><option value="ALL">Tất cả</option><option value="CHO_DUYET">Chờ duyệt</option><option value="DA_DUYET">Đã duyệt</option><option value="HOAN_THANH">Hoàn thành</option><option value="TU_CHOI">Từ chối</option><option value="HUY">Hủy</option></select></div>
                   <div class="col-md-2"><label class="form-label small">Lớp</label><select id="advReportClassV694" class="form-select control-class-select-v6953"><option value="">Tất cả lớp</option></select></div><div class="col-md-2"><label class="form-label small">Môn</label><select id="advReportSubjectV694" class="form-select control-subject-select-v6953"><option value="">Tất cả môn</option></select></div>
                   <div class="col-md-4"><label class="form-label small">Giáo viên / tài khoản</label><input id="advReportTeacherV694" class="form-control" list="teacherAccountsV693" placeholder="Tên hoặc tài khoản"></div><div class="col-md-2 d-grid"><button class="btn btn-primary fw-bold" type="button" onclick="loadAdvancedOperationsReportV694()">Tổng hợp báo cáo</button></div>
@@ -2842,27 +2842,27 @@
 <script src="assets/js/sodb-v69-runtime.js?v=70.4.6.49.6.3.33"></script>
 <script src="assets/js/app/sodb-week13-calendar-v1.js?v=holiday-2"></script>
 <script src="assets/js/app/sodb-v69-core.js?v=catalog-20261027-2"></script>
-<script src="assets/js/app/sodb-v69-khbd.js?v=catalog-20261027-2"></script>
+<script src="assets/js/app/sodb-v69-khbd.js?v=htb-day-truoc-v2-20261201"></script>
 <script src="assets/js/app/sodb-teaching-v704649.js?v=bgh-signature-4"></script>
-<script src="assets/js/app/sodb-v69-operations.js?v=bgh-signature-1"></script>
-<script src="assets/js/app/sodb-v69-print.js?v=a3-fit-1"></script>
+<script src="assets/js/app/sodb-v69-operations.js?v=htb-day-truoc-v2-20261201"></script>
+<script src="assets/js/app/sodb-v69-print.js?v=htb-day-truoc-v2-20261201"></script>
 <script src="assets/js/app/sodb-v69-admin.js?v=phan-cong-1"></script>
 <script src="assets/js/app/sodb-v69-admin-students.js?v=gdtc-3"></script>
 <script src="assets/js/app/sodb-v69-admin-lessons.js?v=70.4.6.49.6.3.14"></script>
 <script src="assets/js/app/sodb-v70-lifecycle.js?v=70.4.6.49.6.3.27"></script>
 <script src="assets/js/app/sodb-v69-bgh.js?v=70.4.6.49.2"></script>
 <script src="assets/js/app/sodb-v69-masterdata.js?v=phan-cong-1"></script>
-<script src="assets/js/app/sodb-v69-control.js?v=admin-tkb-weeks-1"></script>
+<script src="assets/js/app/sodb-v69-control.js?v=htb-day-truoc-v2-20261201"></script>
 <script src="assets/js/app/sodb-v69-v694.js?v=70.4.6.49.2"></script>
 <script src="assets/js/app/sodb-v69-v695.js?v=bo-canh-bao-qua-han-tuan10-20261029"></script>
 <script src="assets/js/app/sodb-v69-v6951.js?v=attendance-name-class-20261027-1"></script>
-<script src="assets/js/app/sodb-v69-ux.js?v=bgh-signature-4"></script>
+<script src="assets/js/app/sodb-v69-ux.js?v=htb-day-truoc-v2-20261201"></script>
 <script src="assets/js/sodb-v69-gvcn.js?v=holiday-1"></script>
 <script src="assets/js/sodb-v69-reports.js?v=70.4.6.49.2"></script>
 <script src="assets/js/app/sodb-v70-timetable.js?v=70.4.6.49.6.3.17"></script>
-<script src="assets/js/app/sodb-v69-my-lessons.js?v=week13-20261111-1"></script>
+<script src="assets/js/app/sodb-v69-my-lessons.js?v=htb-day-truoc-v2-20261201"></script>
 
-<script src="assets/js/app/sodb-workspace.js?v=holiday-1"></script>
+<script src="assets/js/app/sodb-workspace.js?v=htb-day-truoc-v2-20261201"></script>
 <script src="assets/js/app/sodb-v69-print-ready.js?v=a3-fit-1"></script>
 <script src="assets/js/app/sodb-v69-print-ink.js?v=70.4.6.49.2"></script>
 <script src="assets/js/app/sodb-linked-import-v27.js?v=70.4.6.49.6.3.27"></script>

@@ -226,6 +226,12 @@ function renderA3FieldV704610(cellData,fieldName,prefixHtml=''){
     return renderA3MixedStackV704610(cellData,fieldName,prefixHtml);
   }
   const entry=a3PrintEntriesV704610(cellData)[0]||{};
+  if (cellData?.trangThaiTiet === 'DAY_TRUOC') {
+    if (fieldName === 'mon') return teachingPrintFieldV27(entry, 'mon');
+    if (fieldName === 'tenBai') {
+      return `<div>${renderPeriodStatusBadgeV683(cellData)} ${teachingPrintFieldV27(entry, 'tenBai')}</div>`;
+    }
+  }
   const content=`${prefixHtml||''}<div class="mixed-entry">${teachingPrintFieldV27(entry,fieldName)}</div>`;
   if(fieldName==='mon')return `<div class="a3-cell-clamp-v56 a3-one-line-v56">${content}</div>`;
   if(fieldName==='tenBai')return `<div class="a3-cell-clamp-v56">${content}</div>`;

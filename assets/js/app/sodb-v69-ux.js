@@ -343,7 +343,7 @@
   function khoiTaoGiamThiTrangThaiV683(){
     const today=todayIsoV683();['gtStatusFromV683','gtStatusToV683','gtReportDateV683'].forEach(id=>{const e=document.getElementById(id);if(e&&!e.value)e.value=today;});chonKhoiLopGiamThiStatusV683();chonKhoiLopGiamThiReportV683();
   }
-  function statusLabelV683(s){return ({DAY_THAY:'Dạy thay',NGHI:'Nghỉ/không tổ chức học',GV_VANG:'GV vắng',BO_TIET:'Bỏ tiết',DAY_BU:'Dạy bù',HOAN_DOI:'Hoán đổi tiết',HOC_BINH_THUONG:'Học bình thường'})[String(s||'').toUpperCase()]||String(s||'');}
+  function statusLabelV683(s){return ({DAY_THAY:'Dạy thay',DAY_TRUOC:'Dạy trước môn khác',NGHI:'Nghỉ/không tổ chức học',GV_VANG:'GV vắng',BO_TIET:'Bỏ tiết',DAY_BU:'Dạy bù',HOAN_DOI:'Hoán đổi tiết',HOC_BINH_THUONG:'Học bình thường'})[String(s||'').toUpperCase()]||String(s||'');}
   async function taiTrangThaiTietGiamThiV683(){
     if(!giamThiDangNhapInfo?.sessionToken){showToastV9('Phiên Giám thị không hợp lệ.','danger');return;}
     const from=document.getElementById('gtStatusFromV683')?.value||'',to=document.getElementById('gtStatusToV683')?.value||from,lop=document.getElementById('gtStatusLopV683')?.value||'',status=document.getElementById('gtStatusFilterV683')?.value||'ALL',body=document.getElementById('gtStatusBodyV683');body.innerHTML='<tr><td colspan="10" class="py-4"><span class="spinner-border spinner-border-sm"></span> Đang tải...</td></tr>';

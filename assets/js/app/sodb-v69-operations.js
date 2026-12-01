@@ -340,6 +340,7 @@
     if(status==='GV_VANG')return `<span class="badge sodb-status-badge sodb-status-badge-absence me-1"${attrs}>GV VẮNG</span>`;
     if(status==='BO_TIET')return `<span class="badge sodb-status-badge sodb-status-badge-absence me-1"${attrs}>BỎ TIẾT</span>`;
     if(status==='DAY_BU')return `<span class="badge sodb-status-badge sodb-status-badge-makeup me-1"${attrs}>DẠY BÙ</span>`;
+    if(status==='DAY_TRUOC')return '<span class="badge bg-info text-dark">DẠY TRƯỚC</span>';
     if(status==='HOAN_DOI')return `<span class="badge sodb-status-badge sodb-status-badge-swap me-1"${attrs}>ĐỔI TIẾT</span>`;
     return '';
   }

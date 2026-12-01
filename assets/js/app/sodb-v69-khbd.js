@@ -57,7 +57,7 @@
     const all=Array.isArray(rows)?rows:[];
     const assigned=all.filter(x=>String(x.statusType||'')!=='ACTUAL_ONLY');
     const notDone=assigned.filter(x=>String(x.statusType||'')==='NOT_DONE').length;
-    const done=all.filter(x=>['OK','DAY_THAY','DAY_BU','HOAN_DOI'].includes(String(x.statusType||''))).length;
+    const done=all.filter(x=>['OK','DAY_THAY','DAY_BU','HOAN_DOI','DAY_TRUOC'].includes(String(x.statusType||''))).length;
     const mismatch=all.filter(x=>['WARNING_PPCT','WARNING_TITLE','WARNING_MISMATCH','ACTUAL_ONLY'].includes(String(x.statusType||''))).length;
     const substitute=all.filter(x=>khbdCompareMatchFilterV704634(x,'DAY_THAY')).length;
     return {total:all.length,assigned:assigned.length,done,notDone,mismatch,substitute};
@@ -82,7 +82,7 @@
     if(filter==='NOT_DONE')return t==='NOT_DONE';
     if(filter==='WARNING')return ['WARNING_PPCT','WARNING_TITLE','WARNING_MISMATCH','ACTUAL_ONLY'].includes(t);
     if(filter==='DAY_THAY')return t==='DAY_THAY'||String(item?.operationType||'').trim().toUpperCase()==='DAY_THAY'||item?.isSubstitute===true;
-    if(filter==='DONE')return ['OK','DAY_THAY','DAY_BU','HOAN_DOI'].includes(t);
+    if(filter==='DONE')return ['OK','DAY_THAY','DAY_BU','HOAN_DOI','DAY_TRUOC'].includes(t);
     return true;
   }
 

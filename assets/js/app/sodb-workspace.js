@@ -55,7 +55,7 @@
     const n = cells.length;
     const metrics = [
       [n,'Tiết đã ghi','Theo ô buổi / tiết','book','blue'],
-      [cells.filter(c=>c.operationId || c.operationMeta || ['DAY_THAY','DAY_BU','HOAN_DOI'].includes(status(c))).length,'Có điều hành','Dạy thay, bù, đổi tiết','check','green'],
+      [cells.filter(c=>c.operationId || c.operationMeta || ['DAY_THAY','DAY_BU','HOAN_DOI','DAY_TRUOC'].includes(status(c))).length,'Có điều hành','Dạy thay, bù, đổi tiết','check','green'],
       [cells.filter(mixed).length,'Tiết trộn','Nhiều môn / giáo viên','layers','blue'],
       [cells.filter(needsReview).length,'Cần rà soát','Nghỉ, vắng, chưa hoàn tất','alert','orange']
     ];

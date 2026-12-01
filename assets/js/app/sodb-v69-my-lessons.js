@@ -40,6 +40,7 @@
     if(r.mixed)return '<span class="badge sodb-status-badge sodb-status-badge-mixed">TRỘN</span>';
     if(r.dayThay)return '<span class="badge sodb-status-badge sodb-status-badge-substitute">DẠY THAY</span>';
     if(st==='DAY_BU')return '<span class="badge sodb-status-badge sodb-status-badge-makeup">DẠY BÙ</span>';
+    if(st==='DAY_TRUOC')return '<span class="badge bg-info text-dark">DẠY TRƯỚC</span>';
     if(st==='HOAN_DOI')return '<span class="badge sodb-status-badge sodb-status-badge-swap">ĐỔI TIẾT</span>';
     return '';
   }

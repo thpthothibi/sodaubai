@@ -249,7 +249,10 @@
     if(status==='NGHI')return '<span class="badge bg-secondary me-1">NGHỈ</span>';
     if(status==='BO_TIET')return '<span class="badge bg-danger me-1">BỎ TIẾT</span>';
     if(status==='DAY_BU')return '<span class="badge bg-info text-dark me-1">DẠY BÙ</span>';
-    if(status==='DAY_TRUOC')return '<span class="badge bg-info text-dark">DẠY TRƯỚC</span>';
+    if (status === 'DAY_TRUOC') {
+      const name = String(cellData.gvDuocThay || cellData.operationMeta?.gvGocName || '').trim();
+      return `<span class="badge bg-info text-dark" style="white-space:normal">DẠY THAY${name ? ' GV ' + escapeHtml(name) : ''}</span>`;
+    }
     if(status==='HOAN_DOI')return '<span class="badge bg-primary-subtle text-primary-emphasis me-1">HOÁN ĐỔI</span>';
     return '';
   }

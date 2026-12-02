@@ -311,6 +311,15 @@ function layHtmlOnePageA3GiamThi(lop, tuan, bookMode) {
           }
         }
         let bghNameText='';
+        if(isSpecial){
+          gvcnNameText='Đào Hoàng Hải';
+          const ict=payload.ictPrintSignature;
+          const signature=normalizeSignatureUrlV67_1(ict?.signatureUrl||'');
+          sigSpaceHtml=signature
+            ? '<img src="'+escapeHtml(signature)+'" class="sig-gvcn-print" alt="Chữ ký Đào Hoàng Hải">'
+            : '<span class="text-muted" style="font-size:0.55rem;">'
+              +(ict?.hasSignedLesson?'Chưa có ảnh chữ ký':(ict?'Chưa có tiết ký':'Chưa tải được chữ ký'))+'</span>';
+        }
         let bghSigSpaceHtml='<span class="text-muted" style="font-size:0.55rem;">Chưa duyệt</span>';
         const bghResData=payload.bghDuyet&&payload.bghDuyet.success?payload.bghDuyet:null;
         if(bghResData){
@@ -354,7 +363,7 @@ function layHtmlOnePageA3GiamThi(lop, tuan, bookMode) {
             </div>
             <div><strong>${isSpecial?'Ý kiến GV phụ trách nhóm:':'Ý kiến GVCN:'}</strong> <span class="fst-italic text-secondary">${escapeHtml(ykienText)}</span></div>
             <div class="signature-footer">
-              <div class="signature-box"><div class="signature-title">${isSpecial?'GIÁO VIÊN PHỤ TRÁCH NHÓM':'GIÁO VIÊN CHỦ NHIỆM'}</div><div class="signature-space">${sigSpaceHtml}</div><div class="fw-bold" style="font-size:8pt;">${escapeHtml(gvcnNameText)}</div></div>
+              <div class="signature-box"><div class="signature-title">${isSpecial?'<span style="display:block;text-align:center">KT. GIÁO VIÊN PHỤ TRÁCH<br>NV CNTT</span>':'GIÁO VIÊN CHỦ NHIỆM'}</div><div class="signature-space">${sigSpaceHtml}</div><div class="fw-bold" style="font-size:8pt;">${escapeHtml(gvcnNameText)}</div></div>
               <div class="signature-box"><div class="signature-title">HIỆU TRƯỞNG</div><div class="signature-space">${bghSigSpaceHtml}</div><div class="fw-bold" style="font-size:8pt;">${escapeHtml(bghNameText)}</div></div>
             </div>
           </div>

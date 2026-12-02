@@ -562,25 +562,29 @@
     const cacheKey=String(lop)+'|'+String(tuan)+'|'+String(bookMode);
     const cached=sodbViewCacheV6.get(cacheKey);
 
-    function specialResponsibleTeacherCardsV7046517(responsibleTeachers){
-      const auto=(Array.isArray(responsibleTeachers)?responsibleTeachers:[]).filter(x=>String(x?.tenGV||'').trim());
-      if(!auto.length)return '';
-      return `<div class="special-responsible-teachers-v7046517">${auto.map((x,i)=>{const name=String(x.tenGV||'').trim(),u=normalizeSignatureUrlV67_1(x.signatureUrl||x.signatureRef||'');return `<div class="special-responsible-teacher-v7046517"><div class="special-responsible-sign-slot-v7046517">${u?`<img src="${escapeHtml(u)}" class="sig-gvcn-print special-responsible-signature-v704652" alt="Chữ ký ${escapeHtml(name)}" onerror="handleSignatureImageErrorV682(this)">`:'<span class="badge bg-success special-responsible-signed-v7046517">✓ Đã ký tiết</span>'}</div><div class="special-responsible-name-v7046517">${escapeHtml(name)}</div></div>`;}).join('')}</div>`;
-    }
-    function applyChotV10(chotRes,responsibleTeachers=[],isSpecialBook=false){
+    function applyChotV10(chotRes,isSpecialBook=false,ictPrintSignature=null){
       const space=document.getElementById('printGVCNSigSpace');
       const nameElem=document.getElementById('printGVCNName');
       const ykienElem=document.getElementById('printGVCNYKien');
       if(!space||!nameElem||!ykienElem)return;
-      const auto=(Array.isArray(responsibleTeachers)?responsibleTeachers:[]).filter(x=>String(x?.tenGV||'').trim());
-      // V70.4.6.49.6.3.17: sổ GDTC/CĐ luôn ưu tiên danh sách GV đã ký tiết.
-      // Ký chốt tuần chỉ bổ sung ý kiến/trạng thái, không làm mất tên các GV thực dạy.
-      if(isSpecialBook&&auto.length){
-        ykienElem.innerText=(chotRes&&chotRes.success)?(chotRes.ykien||'Không có ý kiến.'):'Chưa có ý kiến...';
-        nameElem.innerText='';
-        space.innerHTML=specialResponsibleTeacherCardsV7046517(auto);
+      const title=document.getElementById('printCloseSignerTitleV6951');
+      if(title)title.innerHTML=isSpecialBook?'<span style="display:block;text-align:center">KT. GIÁO VIÊN PHỤ TRÁCH<br>NV CNTT</span>':'GIÁO VIÊN CHỦ NHIỆM';
+      if(isSpecialBook){
+        ykienElem.innerText=chotRes?.success?(chotRes.ykien||'Không có ý kiến.'):'Chưa có ý kiến...';
+        nameElem.innerText='Đào Hoàng Hải';
+        const signature=normalizeSignatureUrlV67_1(ictPrintSignature?.signatureUrl||'');
+        if(signature){
+          const img=document.createElement('img');
+          img.className='sig-gvcn-print';
+          img.alt='Chữ ký Đào Hoàng Hải';
+          img.src=signature;
+          space.replaceChildren(img);
+        }else{
+          space.textContent=ictPrintSignature?.hasSignedLesson?'Chưa có ảnh chữ ký':(ictPrintSignature?'Chưa có tiết ký':'Chưa tải được chữ ký');
+        }
         return;
       }
+
       if(chotRes&&chotRes.success){
         ykienElem.innerText=chotRes.ykien||'Không có ý kiến.';
         nameElem.innerText=chotRes.tenGVCN||chotRes.tenGVPhuTrach||chotRes.hoTenNguoiKy||'';
@@ -625,7 +629,7 @@
       }
       if(res.foundCount===0&&!res.holidayDates?.length){
         tbody.innerHTML=`<tr><td colspan="12" class="text-warning py-3 text-center">Chưa có dữ liệu lớp ${escapeHtml(lop)} - Tuần ${tuan}</td></tr>`;
-        applyChotV10(payload&&payload.chot,res?.responsibleTeachers||[],!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'));
+        applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature);
         applyBghApprovalV684(payload&&payload.bghDuyet,payload&&payload.chot);
         if(typeof renderReviewV7044==='function')renderReviewV7044(payload?.review||null);
         return;
@@ -638,7 +642,7 @@
         document.getElementById('sumDTB').innerText=res.summary.dtbTuan;
         document.getElementById('sumXepLoai').innerText=Number(res.summary.dtbTuan)>=8?'Loại A':(Number(res.summary.dtbTuan)>=6.5?'Loại B':'Loại C');
         document.getElementById('sumTietChuaKy').innerText=res.summary.soTietChuaKy;
-        applyChotV10(payload&&payload.chot,res?.responsibleTeachers||[],!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'));
+        applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature);
         applyBghApprovalV684(payload&&payload.bghDuyet,payload&&payload.chot);
         if(typeof renderReviewV7044==='function')renderReviewV7044(payload?.review||null);
         sodbViewCacheV6.set(cacheKey,{ts:Date.now(),res:payload});
@@ -687,7 +691,7 @@
       document.getElementById('sumDTB').innerText=res.summary.dtbTuan;
       document.getElementById('sumXepLoai').innerText=Number(res.summary.dtbTuan)>=8?'Loại A':(Number(res.summary.dtbTuan)>=6.5?'Loại B':'Loại C');
       document.getElementById('sumTietChuaKy').innerText=res.summary.soTietChuaKy;
-      applyChotV10(payload&&payload.chot,res?.responsibleTeachers||[],!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'));
+      applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature);
       applyBghApprovalV684(payload&&payload.bghDuyet,payload&&payload.chot);
         if(typeof renderReviewV7044==='function')renderReviewV7044(payload?.review||null);
       sodbViewCacheV6.set(cacheKey,{ts:Date.now(),res:payload});

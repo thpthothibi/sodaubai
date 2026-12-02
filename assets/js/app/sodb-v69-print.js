@@ -359,12 +359,7 @@ function layHtmlOnePageA3GiamThi(lop, tuan, bookMode) {
         let gvcnNameText = '';
         let sigSpaceHtml = '<span class="text-muted" style="font-size: 0.55rem;">Chưa chốt ký</span>';
         const chotResData=payload.chot&&payload.chot.success?payload.chot:null;
-        const autoResponsibleV7046517=isSpecial&&Array.isArray(res.responsibleTeachers)?res.responsibleTeachers.filter(x=>String(x?.tenGV||'').trim()):[];
-        if (autoResponsibleV7046517.length) {
-          ykienText = chotResData?(chotResData.ykien||'Không có ý kiến.'):'Chưa có ý kiến...';
-          gvcnNameText = '';
-          sigSpaceHtml=`<div class="special-responsible-teachers-v7046517">${autoResponsibleV7046517.map((x,i)=>{const name=String(x.tenGV||'').trim(),u=normalizeSignatureUrlV67_1(x.signatureUrl||x.signatureRef||'');return `<div class="special-responsible-teacher-v7046517"><div class="special-responsible-sign-slot-v7046517">${u?`<img src="${escapeHtml(u)}" class="sig-gvcn-print special-responsible-signature-v704652" alt="Chữ ký ${escapeHtml(name)}">`:'<span class="badge bg-success special-responsible-signed-v7046517">✓ Đã ký tiết</span>'}</div><div class="special-responsible-name-v7046517">${escapeHtml(name)}</div></div>`;}).join('')}</div>`;
-        } else if (chotResData) {
+        if (chotResData) {
           ykienText = chotResData.ykien || 'Không có ý kiến.';
           gvcnNameText = chotResData.tenGVCN || chotResData.tenGVPhuTrach || chotResData.hoTenNguoiKy || '';
           const gvcnSigRaw=String(chotResData.chuKyGVCN||chotResData.kySo||chotResData.signatureRef||'');
@@ -374,6 +369,15 @@ function layHtmlOnePageA3GiamThi(lop, tuan, bookMode) {
           } else {
             sigSpaceHtml = '<span class="badge bg-success" style="font-size: 0.55rem;">✓ Đã ký chốt</span>';
           }
+        }
+        if(isSpecial){
+          gvcnNameText='Đào Hoàng Hải';
+          const ict=payload.ictPrintSignature;
+          const signature=normalizeSignatureUrlV67_1(ict?.signatureUrl||'');
+          sigSpaceHtml=signature
+            ? '<img src="'+escapeHtml(signature)+'" class="sig-gvcn-print" alt="Chữ ký Đào Hoàng Hải">'
+            : '<span class="text-muted" style="font-size:0.55rem;">'
+              +(ict?.hasSignedLesson?'Chưa có ảnh chữ ký':(ict?'Chưa có tiết ký':'Chưa tải được chữ ký'))+'</span>';
         }
         let bghSigSpaceHtml='';
         const bghResData=payload.bghDuyet&&payload.bghDuyet.success?payload.bghDuyet:null;
@@ -421,7 +425,7 @@ function layHtmlOnePageA3GiamThi(lop, tuan, bookMode) {
             </div>
             <div><strong>${isSpecial?'Ý kiến GV phụ trách nhóm:':'Ý kiến GVCN:'}</strong> <span class="fst-italic text-secondary">${escapeHtml(ykienText)}</span></div>
             <div class="signature-footer">
-              <div class="signature-box"><div class="signature-title">${isSpecial?'GIÁO VIÊN PHỤ TRÁCH NHÓM':'GIÁO VIÊN CHỦ NHIỆM'}</div><div class="signature-space">${sigSpaceHtml}</div><div class="fw-bold signature-signer-name-v7046531" style="font-size:8pt;">${escapeHtml(gvcnNameText)}</div></div>
+              <div class="signature-box"><div class="signature-title">${isSpecial?'<span style="display:block;text-align:center">KT. GIÁO VIÊN PHỤ TRÁCH<br>NV CNTT</span>':'GIÁO VIÊN CHỦ NHIỆM'}</div><div class="signature-space">${sigSpaceHtml}</div><div class="fw-bold signature-signer-name-v7046531" style="font-size:8pt;">${escapeHtml(gvcnNameText)}</div></div>
               <div class="signature-box book-bgh-signature"><div class="signature-title">${bghSigner.titleHtml}</div><div class="signature-space" style="position:relative">${bghSigSpaceHtml}${stampHtmlV704649(bghResData)}</div><div class="fw-bold signature-signer-name-v7046531" style="font-size:8pt;">${escapeHtml(bghSigner.name)}</div></div>
             </div>
           </div>

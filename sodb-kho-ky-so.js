@@ -1,0 +1,692 @@
+(() => {
+  const nav=document.getElementById('sodbTab');
+  const tabs=document.getElementById('tabView')?.parentElement;
+  if(!nav||!tabs||document.getElementById('sodb-pdf-menu'))return;
+
+  const types={LOP_CHINH:'Sổ đầu bài lớp',GDTC:'Sổ đầu bài GDTC',CHUYEN_DE:'Sổ đầu bài Chuyên đề'};
+  const terms={HK1:'Học kỳ 1',HK2:'Học kỳ 2',CA_NAM:'Cả năm'};
+  const states={UNSIGNED:'Chưa ký',SIGNED:'BGH đã ký',SEALED:'Đã đóng dấu'};
+  const actions={sign:'BGH ký số',seal:'Đóng dấu số'};
+  const rpcName='sodbKySoHoSoV1';
+  const localOrigin='http://127.0.0.1:18741/';
+  const limit=50_000_000;
+  const el=(tag,text,cls)=>{
+    const node=document.createElement(tag);
+    if(text!=null)node.textContent=text;
+    if(cls)node.className=cls;
+    return node;
+  };
+  const btn=(text,cls='btn btn-outline-primary btn-sm')=>{
+    const button=el('button',text,cls);
+    button.type='button';
+    return button;
+  };
+  const selection=(map)=>{
+    const control=el('select',null,'form-select form-select-sm');
+    for(const [value,text] of Object.entries(map)){
+      const option=el('option',text);option.value=value;control.append(option);
+    }
+    return control;
+  };
+  const input=(type,placeholder)=>{
+    const control=el('input',null,'form-control form-control-sm');
+    control.type=type;
+    if(placeholder)control.placeholder=placeholder;
+    return control;
+  };
+  const label=(text,control)=>{
+    const wrapper=el('label',text,'sodb-pdf-field');
+    control.setAttribute('aria-label',text);
+    wrapper.append(control);
+    return wrapper;
+  };
+
+  const navItem=el('li',null,'nav-item d-none');
+  const menu=btn('Ký số','nav-link fw-bold');
+  menu.id='sodb-pdf-menu';menu.dataset.bsToggle='tab';menu.dataset.bsTarget='#sodb-pdf-workspace';
+  menu.setAttribute('aria-controls','sodb-pdf-workspace');
+  menu.setAttribute('role','tab');
+  navItem.append(menu);nav.append(navItem);
+  const pane=el('section',null,'tab-pane fade no-print');
+  pane.id='sodb-pdf-workspace';pane.setAttribute('role','tabpanel');
+  pane.setAttribute('aria-labelledby',menu.id);
+  tabs.append(pane);
+  const frame=el('div',null,'sodb-pdf-frame');
+  pane.append(frame);
+  const header=el('header',null,'sodb-pdf-header');
+  header.append(el('h2','Ký số Sổ đầu bài'),el('span',null,'sodb-pdf-role'));
+  const roleCaption=header.lastElementChild;
+  const switches=el('div',null,'sodb-pdf-switch');
+  const libraryTab=btn('Sổ đầu bài'),signTab=btn('Ký số');
+  switches.append(libraryTab,signTab);
+  const filters=el('div',null,'sodb-pdf-fields');
+  const year=input('text','2026-2027');year.maxLength=9;
+  const book=selection(types),term=selection(terms),folder=selection({ALL:'Tất cả',UNSIGNED:'Chưa ký',SIGNED:'BGH đã ký',SEALED:'Đã đóng dấu'});
+  const classFilter=input('search','Ví dụ CL2');classFilter.maxLength=80;
+  const weekFilter=input('number','Tất cả');weekFilter.min=1;weekFilter.max=53;
+  const refresh=btn('Tải lại');
+  filters.append(label('Năm học',year),label('Loại sổ',book),label('Học kỳ',term),
+    label('Lọc lớp / nhóm',classFilter),label('Lọc tuần',weekFilter),label('Trạng thái',folder),refresh);
+  frame.append(header,switches,filters);
+
+  const upload=el('form',null,'sodb-pdf-panel');
+  const className=input('text','Ví dụ 12A04 hoặc CL2');className.required=true;className.maxLength=80;
+  const week=input('number','Để trống nếu là sổ học kỳ');week.min=1;week.max=53;
+  const papers=input('file');papers.accept='.pdf,application/pdf';papers.multiple=true;papers.required=true;
+  const submit=btn('Lưu PDF vào Supabase','btn btn-primary btn-sm');submit.type='submit';
+  const uploadFields=el('div',null,'sodb-pdf-fields');
+  uploadFields.append(label('Lớp hoặc nhóm',className),label('Tuần',week),label('Tệp PDF',papers),submit);
+  const cleanStage=btn('Dọn tệp tạm quá 24 giờ','btn btn-outline-secondary btn-sm mt-2');
+  upload.append(el('h3','Tải PDF chưa ký'),uploadFields,cleanStage);
+  frame.append(upload);
+
+  const signing=el('div',null,'sodb-pdf-panel');
+  const signRole=selection({BGH:'Ký bằng USB BGH',ADMIN:'Đóng dấu bằng USB trường'});
+  const usbBar=el('div',null,'sodb-pdf-fields');
+  const signButton=btn('Ký số 1 chạm','btn btn-primary btn-sm');
+  const bundleButton=btn('Ráp PDF đã ký');
+  const wake=el('a','Mở bộ ký Windows','btn btn-outline-secondary btn-sm');
+  wake.href='sodb-ky-usb://open';
+  usbBar.append(label('Tác vụ',signRole),signButton,bundleButton,wake);
+  const enrollButton=btn('Đăng ký USB');
+  usbBar.append(enrollButton);
+  const usbStatus=el('p',null,'sodb-pdf-report');
+  const usbManager=el('details',null,'sodb-pdf-placement');
+  usbManager.append(el('summary','Duyệt và quản lý USB'));
+  const usbRefresh=btn('Tải yêu cầu USB');
+  const usbRequests=el('ul',null,'sodb-pdf-log');
+  usbManager.append(usbRefresh,usbRequests);
+  signing.append(usbBar,usbStatus,usbManager);
+  const placement=el('details',null,'sodb-pdf-placement sodb-position');
+  placement.append(el('summary','Vị trí ký và dấu'));
+  const layout=el('div',null,'sodb-position-layout');
+  const config=el('div',null,'sodb-position-config');
+  const anchors=el('section',null,'sodb-position-card');
+  const anchorsRow=el('div',null,'sodb-pdf-fields');
+  const anchorTop=input('text','Ví dụ PHÓ HIỆU TRƯỞNG');
+  const anchorBottom=input('text','Nhập họ tên người ký');
+  const pageNo=input('number','Tự tìm');pageNo.min=1;
+  anchorTop.maxLength=anchorBottom.maxLength=150;
+  const lastPage=input('checkbox');
+  const onlyLast=el('label',' Chỉ trang cuối','sodb-position-switch');
+  onlyLast.prepend(lastPage);
+  lastPage.onchange=()=>{if(lastPage.checked)pageNo.value='';pageNo.disabled=lastPage.checked;};
+  anchorsRow.append(label('Mốc trên · Chức danh',anchorTop),label('Mốc dưới · Họ tên',anchorBottom),label('Trang',pageNo));
+  anchors.append(el('h3','Mốc nhận diện trên PDF'),anchorsRow,onlyLast);
+
+  const dimensions=(value,min,max)=>{
+    const control=input('number');
+    control.value=value;control.min=min;control.max=max;control.step='any';
+    return control;
+  };
+  const signConfig=el('section',null,'sodb-position-card');
+  const positionMode=selection({auto:'Tự tìm theo mốc',manual:'Nhập tọa độ'});
+  const signWidth=dimensions(145,30,400),signHeight=dimensions(48,12,200);
+  const left=input('number','Từ mép trái');left.min=0;left.max=600;left.step='any';
+  const top=input('number','Từ mép trên');top.min=0;top.max=600;top.step='any';
+  const signFields=el('div',null,'sodb-pdf-fields');
+  signFields.append(label('Cách đặt chữ ký',positionMode),label('Rộng (pt)',signWidth),label('Cao tối đa (pt)',signHeight));
+  const manualFields=el('div',null,'sodb-pdf-fields');
+  manualFields.append(label('Trái (mm)',left),label('Trên (mm)',top));
+  const signPng=input('checkbox'),signPngLabel=el('label',' Chỉ ảnh PNG','sodb-position-switch');
+  signPngLabel.prepend(signPng);
+  signConfig.append(el('h3','Khung chữ ký cá nhân'),signFields,manualFields,signPngLabel);
+
+  const sealConfig=el('section',null,'sodb-position-card');
+  const sealSize=dimensions((34*72/25.4).toFixed(1),30,250);
+  const offsetX=dimensions(0,-300,300),offsetY=dimensions(0,-300,300);
+  const overlap=input('range');overlap.min=0;overlap.max=100;overlap.value=33;
+  const overlapLabel=label('Che chữ ký 33%',overlap);
+  const side=selection({'':'Tự chọn theo mép trang',left:'Trái',right:'Phải'});
+  const sealFields=el('div',null,'sodb-pdf-fields');
+  sealFields.append(label('Cỡ dấu (pt)',sealSize),label('Dịch X (pt)',offsetX),
+    label('Dịch Y (pt)',offsetY),label('Bên đặt dấu',side));
+  const sealPng=input('checkbox'),sealPngLabel=el('label',' Dấu chỉ hiện ảnh PNG','sodb-position-switch');
+  sealPng.checked=true;sealPngLabel.prepend(sealPng);
+  sealConfig.append(el('h3','Con dấu cơ quan'),overlapLabel,sealFields,sealPngLabel);
+
+  const simulation=el('aside',null,'sodb-position-simulation');
+  const sketch=el('div',null,'sodb-position-sketch');
+  const outline=el('div',null,'sodb-position-outline');
+  const circle=el('div',null,'sodb-position-circle');
+  sketch.append(el('span','CHỨC DANH'),outline,circle,el('span','HỌ VÀ TÊN'));
+  const tryPosition=btn('Xem thử trên PDF','btn btn-primary btn-sm');
+  const positionCaption=el('p','Chọn PDF cần xử lý rồi xem thử.');
+  simulation.append(el('h3','Mô phỏng vị trí'),sketch,positionCaption,tryPosition);
+  config.append(anchors,signConfig,sealConfig);layout.append(config,simulation);
+  placement.append(layout);
+  function positionOptions(stage){
+    const options={page:pageNo.value,lastPage:lastPage.checked,anchorTop:anchorTop.value.trim(),anchorBottom:anchorBottom.value.trim()};
+    if(stage==='seal')return {...options,sealSize:sealSize.value,overlap:overlap.value,
+      offsetX:offsetX.value,offsetY:offsetY.value,side:side.value,imageOnly:sealPng.checked};
+    if(positionMode.value==='manual'&&(left.value===''||top.value===''))
+      throw Error('Nhập cả Trái và Trên khi chọn tọa độ thủ công.');
+    const manual=positionMode.value==='manual';
+    return {...options,positionMode:positionMode.value,signWidth:signWidth.value,signHeight:signHeight.value,
+      left:manual?left.value:0,top:manual?top.value:0,imageOnly:signPng.checked};
+  }
+  function drawPositionSketch(){
+    const sealing=signRole.value==='ADMIN';
+    signConfig.hidden=sealing;sealConfig.hidden=!sealing;
+    manualFields.hidden=positionMode.value!=='manual';
+    anchorTop.disabled=!sealing&&positionMode.value==='manual';
+    anchorBottom.disabled=anchorTop.disabled;
+    overlapLabel.firstChild.textContent='Che chữ ký '+overlap.value+'%';
+    const boxWidth=Math.max(30,Math.min(120,(Number(signWidth.value)||145)*.6));
+    const boxHeight=Math.max(15,Math.min(52,(Number(signHeight.value)||48)*.55));
+    const size=Math.max(23,Math.min(70,(Number(sealSize.value)||96)*.6));
+    const covered=Math.min(size,Number(overlap.value)/100*boxWidth);
+    outline.style.width=boxWidth+'px';outline.style.height=boxHeight+'px';
+    circle.hidden=!sealing;
+    circle.style.width=circle.style.height=size+'px';
+    const origin=side.value==='right'?boxWidth/2-covered:-boxWidth/2-size+covered;
+    const dx=Math.max(-60,Math.min(60,(Number(offsetX.value)||0)*.3));
+    const dy=Math.max(-40,Math.min(40,(Number(offsetY.value)||0)*.3));
+    circle.style.transform='translate('+Math.max(-100,Math.min(100-size,origin+dx))+'px,'+(-size/2+dy)+'px)';
+    positionCaption.textContent=sealing?'Khung đỏ là vị trí dấu dự kiến.':'Khung xanh là vị trí ký dự kiến.';
+  }
+  for(const control of [positionMode,signWidth,signHeight,sealSize,overlap,offsetX,offsetY,side])
+    control.addEventListener('input',drawPositionSketch);
+  signing.append(placement);
+  frame.append(signing);
+
+  const report=el('p',null,'sodb-pdf-report');report.setAttribute('role','status');
+  const resultLog=el('ul',null,'sodb-pdf-log');
+  const preview=el('div',null,'sodb-pdf-preview');preview.hidden=true;
+  const tableWrap=el('div',null,'sodb-pdf-table');
+  const table=el('table',null,'table table-sm align-middle');
+  const head=table.createTHead().insertRow();
+  const toggle=input('checkbox');toggle.className='form-check-input';toggle.setAttribute('aria-label','Chọn tất cả tệp trên trang');
+  const th=el('th');th.append(toggle);head.append(th);
+  for(const name of ['Tệp PDF','Lớp / nhóm','Tuần','Học kỳ','Trạng thái','Tệp lưu'])head.append(el('th',name));
+  const content=table.createTBody();tableWrap.append(table);
+  const pager=el('div',null,'sodb-pdf-pager');
+  const previous=btn('Trang trước'),next=btn('Trang sau'),pageText=el('span'),selectedCount=el('span');
+  pager.append(previous,pageText,next,selectedCount);
+  frame.append(report,resultLog,preview,tableWrap,pager);
+  const roles=()=>{
+    const sessions=typeof currentUnifiedLoginV4==='object'?currentUnifiedLoginV4?.sessions:null;
+    return {ADMIN:sessions?.ADMIN?.sessionToken||'',BGH:sessions?.BGH?.sessionToken||''};
+  };
+  let tab='library',page=0,busy=false,queryVersion=0,infoToken='',listRows=[],hasNext=false,previewUrl='';
+  const chosen=new Map(),uploadIds=new Map();
+  const activeRole=()=>tab==='signing'?signRole.value:(roles().ADMIN?'ADMIN':'BGH');
+  async function rpc(payload,role=activeRole(),expectedToken=roles()[role]){
+    const token=roles()[role];
+    if(!token||token!==expectedToken)throw Error('Phiên '+role+' đã đổi. Mở lại menu Ký số.');
+    const res=await callSodbEdgeRpcV67(rpcName,[payload,{token}],90000);
+    if(!res?.success)throw Error(res?.message||'Không truy cập được kho PDF.');
+    return res;
+  }
+  async function local(route,data){
+    let response;
+    try{
+      response=await fetch(localOrigin+route,{
+        method:'POST',headers:{'Content-Type':'application/json','X-SODB-Client':'1'},
+        body:JSON.stringify(data),credentials:'omit',cache:'no-store',redirect:'error'
+      });
+    }catch{throw Error('Chưa kết nối được bộ ký Windows. Bấm Mở bộ ký Windows rồi thử lại.');}
+    if(!response.ok)throw Error((await response.text()).slice(0,350)||'Bộ ký Windows trả lỗi.');
+    return response;
+  }
+  const base64=(blob)=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+    reader.onerror=()=>reject(Error('Không đọc được PDF.'));
+    reader.readAsDataURL(blob);
+  });
+  async function getPdf(url){
+    const response=await fetch(url,{cache:'no-store'});
+    if(!response.ok)throw Error('Không tải được PDF từ kho.');
+    const blob=await response.blob();
+    if(blob.size>limit)throw Error('PDF vượt 50 MB.');
+    return blob;
+  }
+  async function digest(blob){
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  const transfers=new Map();
+  const tusChunkSize=6*1024*1024;
+  async function transferPdf(blob,payload,role,token,onProgress){
+    if(blob.size>limit)throw Error('Mỗi PDF tối đa 50 MB.');
+    const sha=await digest(blob);
+    const key=JSON.stringify([role,payload.op,payload.id,sha]);
+    if(!transfers.has(key))transfers.set(key,{ticket:crypto.randomUUID(),sent:false,location:''});
+    const transfer=transfers.get(key);
+    const ref={id:payload.id,ticket:transfer.ticket,digest:sha};
+    if(!transfer.sent){
+      const target=await rpc({op:'prepare_upload',...ref,purpose:payload.op,size:blob.size},role,token);
+      if(!target.uploaded){
+        const headers={'Tus-Resumable':'1.0.0','x-signature':target.token};
+        if(!transfer.location){
+          const metadata=['bucketName','objectName','contentType'].map((name,i)=>
+            name+' '+btoa([target.bucket,target.path,'application/pdf'][i])).join(',');
+          const init=await fetch(target.endpoint,{method:'POST',
+            headers:{...headers,'Upload-Length':String(blob.size),'Upload-Metadata':metadata},
+            credentials:'omit',redirect:'error'});
+          if(!init.ok||!init.headers.get('Location'))throw Error('Không khởi tạo được tải PDF. Kiểm tra giới hạn Storage.');
+          const url=new URL(init.headers.get('Location'),target.endpoint);
+          if(url.origin!==new URL(target.endpoint).origin)throw Error('Đường tải PDF không hợp lệ.');
+          transfer.location=url.href;
+        }
+        const getOffset=async()=>{
+          const head=await fetch(transfer.location,{method:'HEAD',headers,credentials:'omit',cache:'no-store',redirect:'error'});
+          if([404,410].includes(head.status)){transfer.location='';throw Error('Phiên tải đã hết hạn. Bấm Lưu lại để mở phiên mới.');}
+          const value=head.headers.get('Upload-Offset'),offset=Number(value);
+          if(!head.ok||value===null||!Number.isInteger(offset)||offset<0||offset>blob.size)throw Error('Không đọc được tiến độ tải PDF.');
+          return offset;
+        };
+        let offset=await getOffset(),failures=0;
+        while(offset<blob.size){
+          const end=Math.min(offset+tusChunkSize,blob.size);
+          let step;
+          try{
+            step=await fetch(transfer.location,{method:'PATCH',headers:{...headers,
+              'Content-Type':'application/offset+octet-stream','Upload-Offset':String(offset)},
+              body:blob.slice(offset,end),credentials:'omit',redirect:'error'});
+          }catch{}
+          if(step?.ok && Number(step.headers.get('Upload-Offset'))===end){
+            offset=end;failures=0;
+          }else{
+            if(step?.status===413)throw Error('Storage đang giới hạn dưới dung lượng của PDF.');
+            if(++failures>2)throw Error('Kết nối tải PDF bị gián đoạn. Bấm Lưu lại để tiếp tục.');
+            offset=await getOffset();
+          }
+          onProgress?.(Math.round(offset/blob.size*100));
+        }
+      }
+      transfer.sent=true;
+    }
+    const result=await rpc({...payload,...ref},role,token);
+    transfers.delete(key);
+    return result;
+  }
+  function saveLocal(blob,name){
+    const a=el('a');a.download=name;a.href=URL.createObjectURL(blob);
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }
+  const jobLabel=r=>types[r.book_type]+' · '+r.class_name+' · '+(r.week?'Tuần '+r.week:terms[r.term])+' · '+r.file_name;
+  const order=(a,b)=>a.class_name.localeCompare(b.class_name,'vi',{numeric:true})||(a.week||0)-(b.week||0)||a.file_name.localeCompare(b.file_name,'vi',{numeric:true});
+  function available(action){
+    return [...chosen.values()].filter(r=>!r.delete_requested_at&&(action==='bundle'?r.status!=='UNSIGNED':
+      r.status===(action==='sign'?'UNSIGNED':'SIGNED'))).sort(order);
+  }
+  function clearPreview(){
+    preview.replaceChildren();preview.hidden=true;
+    if(previewUrl)URL.revokeObjectURL(previewUrl);
+    previewUrl='';
+  }
+  async function openFile(row,download,version='current'){
+    const r=await rpc({op:'file',id:row.id,version});
+    const blob=await getPdf(r.url);
+    if(download){saveLocal(blob,row.file_name);return;}
+    clearPreview();
+    previewUrl=URL.createObjectURL(blob);
+    const dismiss=btn('Đóng bản xem');
+    const link=el('a','Mở trong tab riêng','btn btn-link btn-sm');
+    link.href=previewUrl;link.target='_blank';link.rel='noopener';
+    const viewer=el('iframe');viewer.src=previewUrl;viewer.title='Xem '+row.file_name;
+    dismiss.onclick=clearPreview;preview.append(dismiss,link,viewer);preview.hidden=false;
+  }
+  async function refreshUsb(){
+    if(tab!=='signing')return;
+    const role=signRole.value,token=roles()[role];
+    if(!token)return;
+    try{
+      const usb=await rpc({op:'usb_status'},role,token);
+      if(tab!=='signing'||signRole.value!==role||roles()[role]!==token)return;
+      usbStatus.textContent=usb.ready
+        ? 'USB đã sẵn sàng'+(usb.binding?.subject?' · '+usb.binding.subject:'')
+        : (usb.pending?'USB đang chờ Quản trị duyệt.':'Chưa có USB được duyệt.');
+      enrollButton.textContent=usb.ready?'Đăng ký USB khác':'Đăng ký USB';
+    }catch(e){usbStatus.textContent=e.message;}
+  }
+  async function enrollUsb(role,token){
+    report.textContent='Cắm đúng USB và xác nhận đăng ký trên Windows.';
+    const challenge=await rpc({op:'usb_challenge'},role,token);
+    const proof=await (await local('enroll-usb',{id:challenge.id,pdf:challenge.pdf,role})).json();
+    await rpc({op:'usb_proof',id:challenge.id,fingerprint:proof.fingerprint,pdf:proof.pdf},role,token);
+    await refreshUsb();
+    if(roles().ADMIN)await loadUsbRequests();
+    report.textContent='Đã gửi yêu cầu. Quản trị mở Duyệt và quản lý USB để xác nhận.';
+  }
+  async function loadUsbRequests(){
+    const token=roles().ADMIN;
+    if(!token)return;
+    usbRequests.replaceChildren(el('li','Đang tải yêu cầu…'));
+    try{
+      const data=await rpc({op:'usb_list'},'ADMIN',token);
+      if(roles().ADMIN!==token)return;
+      usbRequests.replaceChildren();
+      for(const item of data.requests){
+        const who=item.scope==='SCHOOL'?'USB trường':item.requested_name+' ('+item.requested_by+')';
+        const row=el('li',who+' · '+item.subject+' · SHA-256 '+item.fingerprint);
+        const approve=btn('Duyệt USB');
+        approve.onclick=async()=>{
+          if(!confirm('Đã đối chiếu chứng thư với USB của '+who+'?'))return;
+          approve.disabled=true;
+          try{
+            await rpc({op:'usb_approve',id:item.id},'ADMIN',token);
+            await loadUsbRequests();await refreshUsb();
+            report.textContent='Đã duyệt USB cho '+who+'.';
+          }catch(e){approve.disabled=false;report.textContent=e.message;}
+        };
+        row.append(' ',approve);usbRequests.append(row);
+      }
+      if(!data.requests.length)usbRequests.append(el('li','Không có yêu cầu chờ duyệt.'));
+      for(const item of data.bindings){
+        const who=item.scope==='SCHOOL'?'USB trường':item.scope.slice(4);
+        const row=el('li','Đang dùng · '+who+' · '+item.subject);
+        const revoke=btn('Ngừng sử dụng','btn btn-outline-danger btn-sm');
+        revoke.onclick=async()=>{
+          if(!confirm('Ngừng sử dụng USB của '+who+' cho các lần ký sau?'))return;
+          revoke.disabled=true;
+          try{
+            await rpc({op:'usb_revoke',scope:item.scope,updatedAt:item.updated_at},'ADMIN',token);
+            await loadUsbRequests();await refreshUsb();
+          }catch(e){revoke.disabled=false;report.textContent=e.message;}
+        };
+        row.append(' ',revoke);usbRequests.append(row);
+      }
+    }catch(e){usbRequests.replaceChildren(el('li',e.message));}
+  }
+  usbRefresh.onclick=loadUsbRequests;
+  usbManager.addEventListener('toggle',()=>{if(usbManager.open)loadUsbRequests();});
+  enrollButton.onclick=async()=>{
+    if(busy)return;
+    const role=signRole.value,token=roles()[role];
+    setBusy(true);
+    try{await enrollUsb(role,token);}catch(e){report.textContent=e.message;}
+    finally{setBusy(false);}
+  };
+  function buttons(){
+    selectRoleOptions();
+    const stage=signRole.value==='BGH'?'sign':'seal';
+    signButton.textContent=actions[stage]+' 1 chạm';
+    signButton.disabled=busy||!available(stage).length;
+    bundleButton.disabled=busy||!available('bundle').length;
+    drawPositionSketch();
+    for(const control of [lastPage,positionMode,signWidth,signHeight,left,top,signPng,sealSize,offsetX,offsetY,overlap,side,sealPng])control.disabled=busy;
+    pageNo.disabled=busy||lastPage.checked;
+    anchorTop.disabled=anchorBottom.disabled=busy||(stage==='sign'&&positionMode.value==='manual');
+    tryPosition.disabled=busy||!available(stage).length;
+    usbManager.hidden=!roles().ADMIN;enrollButton.disabled=busy;usbRefresh.disabled=busy;
+    previous.disabled=busy||page===0;next.disabled=busy||!hasNext;
+    selectedCount.textContent='Đã chọn '+chosen.size+' tệp';
+    pageText.textContent='Trang '+(page+1);
+    for(const ctrl of [year,book,term,folder,classFilter,weekFilter,refresh,libraryTab,signTab,signRole,submit,className,week,papers,toggle,cleanStage])ctrl.disabled=busy;
+    const selectable=listRows.filter(r=>!r.delete_requested_at);
+    toggle.checked=selectable.length>0&&selectable.every(r=>chosen.has(r.id));
+    toggle.disabled=busy||!selectable.length;
+  }
+  function selectRoleOptions(){
+    const login=roles();
+    [...signRole.options].forEach(option=>{option.hidden=!login[option.value];option.disabled=!login[option.value];});
+    if(!login[signRole.value])signRole.value=login.BGH?'BGH':'ADMIN';
+    roleCaption.textContent=login.ADMIN&&login.BGH?'Quản trị và BGH':login.ADMIN?'Quản trị':'Ban Giám hiệu';
+  }
+  function render(){
+    content.replaceChildren();
+    for(const r of listRows){
+      const row=content.insertRow(),select=input('checkbox');
+      select.className='form-check-input';select.checked=chosen.has(r.id);
+      select.disabled=busy||!!r.delete_requested_at;select.setAttribute('aria-label','Chọn '+r.file_name);
+      select.onchange=()=>{if(select.checked)chosen.set(r.id,r);else chosen.delete(r.id);buttons();};
+      row.insertCell().append(select);
+      for(const val of [r.file_name,r.class_name,r.week||'—',terms[r.term],r.delete_requested_at?'Chờ xóa':states[r.status]])row.insertCell().textContent=val;
+      const cell=row.insertCell(),view=btn('Xem'),download=btn('Tải');
+      view.disabled=download.disabled=busy;
+      view.onclick=()=>openFile(r,false).catch(e=>report.textContent=e.message);
+      download.onclick=()=>openFile(r,true).catch(e=>report.textContent=e.message);
+      if(!r.delete_requested_at)cell.append(view,download);
+      if(roles().ADMIN&&r.status==='UNSIGNED'){
+        const remove=btn(r.delete_requested_at?'Xóa lại':'Xóa PDF','btn btn-outline-danger btn-sm');
+        remove.disabled=busy;
+        remove.onclick=async()=>{
+          if(!confirm('Xóa PDF chưa ký '+jobLabel(r)+'? Tệp sẽ bị xóa khỏi kho.'))return;
+          const token=roles().ADMIN;
+          setBusy(true,'Đang xóa PDF chưa ký…');
+          let message;
+          try{
+            await rpc({op:'delete',id:r.id},'ADMIN',token);
+            chosen.delete(r.id);clearPreview();
+            if(page&&listRows.length===1)page--;
+            message='Đã xóa PDF chưa ký.';
+          }catch(e){message=e.message;}
+          finally{
+            await reload();
+            setBusy(false,message);
+          }
+        };
+        cell.append(remove);
+      }
+      if(r.status!=='UNSIGNED'){
+        const original=btn('PDF gốc','btn btn-link btn-sm');
+        original.disabled=busy;original.onclick=()=>openFile(r,true,'original').catch(e=>report.textContent=e.message);cell.append(original);
+      }
+    }
+    if(!listRows.length){const cell=content.insertRow().insertCell();cell.colSpan=7;cell.textContent='Chưa có PDF trong bộ lọc này.';}
+    buttons();
+  }
+  async function reload(){
+    const version=++queryVersion;
+    report.textContent='Đang tải danh sách…';
+    try{
+      const r=await rpc({op:'list',year:year.value,book:book.value,term:term.value,folder:folder.value,classFilter:classFilter.value,weekFilter:weekFilter.value,page});
+      if(queryVersion!==version)return;
+      listRows=r.rows;hasNext=r.hasNext;
+      for(const row of listRows)if(row.delete_requested_at)chosen.delete(row.id);else if(chosen.has(row.id))chosen.set(row.id,row);
+      report.textContent='';render();
+    }catch(e){if(version===queryVersion){listRows=[];hasNext=false;render();report.textContent=e.message;}}
+  }
+  function filterReset(){page=0;chosen.clear();clearPreview();reload();}
+  function changeTab(value){
+    tab=value;
+    libraryTab.classList.toggle('active',tab==='library');signTab.classList.toggle('active',tab==='signing');
+    libraryTab.setAttribute('aria-pressed',String(tab==='library'));signTab.setAttribute('aria-pressed',String(tab==='signing'));
+    upload.hidden=tab!=='library'||!roles().ADMIN;
+    signing.hidden=tab!=='signing';
+    usbStatus.textContent='';
+    filterReset();
+    refreshUsb();
+  }
+  function setBusy(state,message){
+    busy=state;if(message)report.textContent=message;render();
+  }
+  function log(text){const result=el('li',text);resultLog.append(result);return result;}
+  for(const ctrl of [year,book,term,folder,classFilter,weekFilter])ctrl.onchange=filterReset;
+  previous.onclick=()=>{--page;reload();};next.onclick=()=>{++page;reload();};refresh.onclick=reload;
+  toggle.onchange=()=>{for(const row of listRows){if(toggle.checked&&!row.delete_requested_at)chosen.set(row.id,row);else chosen.delete(row.id);}render();};
+  libraryTab.onclick=()=>changeTab('library');signTab.onclick=()=>changeTab('signing');signRole.onchange=()=>{filterReset();refreshUsb();};
+  submit.onclick=()=>{if(!busy&&!roles().ADMIN)report.textContent='Tài khoản quản trị mới được tải PDF.';};
+  cleanStage.onclick=async()=>{
+    if(busy||!roles().ADMIN||!confirm('Dọn các PDF tạm đã quá 24 giờ?'))return;
+    setBusy(true,'Đang dọn tệp tạm…');
+    try{
+      const done=await rpc({op:'cleanup'},'ADMIN');
+      report.textContent='Đã dọn '+done.removed+' tệp tạm.';
+    }catch(e){report.textContent=e.message;}
+    finally{setBusy(false);}
+  };
+  upload.onsubmit=async e=>{
+    e.preventDefault();if(busy||!roles().ADMIN)return;
+    const files=[...papers.files];
+    if(!files.length)return;
+    const token=roles().ADMIN;
+    const scope={year:year.value,term:term.value,book:book.value,className:className.value,week:week.value};
+    setBusy(true,'Đang lưu PDF…');
+    let saved=0;
+    try{
+      for(const file of files){
+        const result=log(file.name);
+        try{
+          if(file.size>limit)throw Error('Vượt 50 MB.');
+          const key=JSON.stringify([scope,file.name,file.size,file.lastModified]);
+          if(!uploadIds.has(key))uploadIds.set(key,crypto.randomUUID());
+          await transferPdf(file,{op:'upload',id:uploadIds.get(key),...scope,name:file.name},'ADMIN',token,pct=>report.textContent='Đang tải PDF · '+pct+'%');
+          result.append(' · Đã lưu');saved++;
+        }catch(err){result.append(' · '+err.message);}
+      }
+      if(saved===files.length)papers.value='';
+      await reload();report.textContent='Đã tải lên '+saved+'/'+files.length+' PDF.';
+    }finally{setBusy(false);}
+  };
+
+  tryPosition.onclick=async()=>{
+    const role=signRole.value,stage=role==='BGH'?'sign':'seal',row=available(stage)[0],token=roles()[role];
+    if(busy||!row)return;
+    setBusy(true,'Đang dựng bản xem thử…');
+    try{
+      const options=positionOptions(stage);
+      const file=await rpc({op:'file',id:row.id,version:stage==='seal'?'signed':'original'},role,token);
+      const pdf=await getPdf(file.url);
+      if(await digest(pdf)!==file.sha)throw Error('PDF sai mã kiểm tra.');
+      const image=await (await local('position-preview',{pdf:await base64(pdf),stage,...options})).blob();
+      if(image.type!=='image/png')throw Error('Hãy cập nhật bộ ký Windows để xem thử.');
+      clearPreview();
+      previewUrl=URL.createObjectURL(image);
+      const caption=el('p',(stage==='seal'?'Vị trí dấu · ':'Vị trí ký · ')+jobLabel(row));
+      const dismiss=btn('Đóng bản xem');
+      dismiss.onclick=clearPreview;
+      const img=el('img');img.src=previewUrl;img.alt=caption.textContent;
+      preview.append(dismiss,caption,img);preview.hidden=false;
+      preview.scrollIntoView({block:'nearest'});
+      report.textContent='Đã xem thử trên PDF được chọn đầu tiên.';
+    }catch(e){report.textContent=e.message;}
+    finally{setBusy(false);}
+  };
+
+  signButton.onclick=async()=>{
+    const role=signRole.value,stage=role==='BGH'?'sign':'seal';
+    const rows=available(stage),tokens=[],token=roles()[role];
+    if(busy||!rows.length)return;
+    if(rows.length>53){report.textContent='Mỗi đợt tối đa 53 tệp.';return;}
+    let position;
+    try{position=positionOptions(stage);}catch(e){report.textContent=e.message;return;}
+    setBusy(true,'Đang chuẩn bị tệp cho bộ ký USB…');
+    let saved=0;
+    const release=ticket=>local('release',{ticket}).catch(()=>{});
+    try{
+      const usb=await rpc({op:'usb_status'},role,token);
+      if(!usb.ready){
+        if(usb.pending)report.textContent='USB đang chờ Quản trị duyệt.';
+        else await enrollUsb(role,token);
+        return;
+      }
+      for(const row of rows){
+        const line=log(jobLabel(row));
+        try{
+          const prepared=await rpc({op:'job',id:row.id},role,token);
+          const blob=await getPdf(prepared.url);
+          if(await digest(blob)!==prepared.sha)throw Error('PDF sai mã kiểm tra.');
+          const reply=await local(stage==='sign'?'open-unsigned':'open-signed',{
+            pdf:await base64(blob),label:jobLabel(row),fingerprint:prepared.fingerprint,...position
+          });
+          const ticket=reply.headers.get('X-SODB-Job');await reply.arrayBuffer();
+          if(!ticket)throw Error('Hãy cập nhật bộ ký Windows đi kèm.');
+          tokens.push({row,line,ticket,sha:prepared.sha});line.append(' · Chờ xác nhận USB');
+        }catch(e){line.append(' · '+e.message);}
+      }
+      if(tokens.length){
+        if(roles()[role]!==token)throw Error('Phiên ký số đã đổi.');
+        report.textContent='Xác nhận chứng thư và nhập PIN trên cửa sổ Windows.';
+        const status=await (await local('batch',{stage,tickets:tokens.map(x=>x.ticket)})).json();
+        for(const item of tokens){
+          const {row,line,ticket,sha}=item;
+          const result=status.find(x=>x.ticket===ticket);
+          if(!result||result.error){line.append(' · '+(result?.error||'Chưa có kết quả'));await release(ticket);continue;}
+          let blob;
+          const persist=async()=>{
+            if(!blob)blob=await (await local('result',{ticket,stage})).blob();
+            if(blob.size>limit)throw Error('PDF sau ký vượt 50 MB.');
+            const done=await transferPdf(blob,{op:stage,id:row.id,sha},role,token,pct=>report.textContent='Đang lưu PDF đã ký · '+pct+'%');
+            chosen.delete(row.id);
+            line.textContent=jobLabel(row)+' · Đã lưu Supabase';
+            await release(ticket);
+            return done.row;
+          };
+          try{await persist();saved++;}
+          catch(err){
+            line.textContent=jobLabel(row)+' · Đã ký trên máy, chưa lưu: '+err.message;
+            const retry=btn('Lưu lại'),download=btn('Tải PDF đã ký về máy');
+            retry.onclick=async()=>{
+              retry.disabled=true;
+              try{await persist();await reload();}catch(e){report.textContent=e.message;retry.disabled=false;}
+            };
+            download.onclick=async()=>{
+              try{if(!blob)blob=await (await local('result',{ticket,stage})).blob();saveLocal(blob,row.file_name);}
+              catch(e){report.textContent=e.message;}
+            };
+            line.append(retry,download);
+          }
+        }
+      }
+      await reload();report.textContent='Đã lưu '+saved+'/'+rows.length+' PDF. Xem kết quả từng tệp bên dưới.';
+    }catch(e){
+      report.textContent=e.message;
+      for(const item of tokens){item.line.append(' · Phiên ký dừng');await release(item.ticket);}
+    }finally{setBusy(false);}
+  };
+
+  bundleButton.onclick=async()=>{
+    const rows=available('bundle'),role=activeRole(),token=roles()[role];
+    if(busy||!rows.length)return;
+    if(rows.length>53){report.textContent='Mỗi bản ráp tối đa 53 PDF.';return;}
+    let ticket;
+    setBusy(true,'Đang ráp bản đọc và đính kèm PDF đã ký…');
+    try{
+      ({ticket}=await (await local('portfolio',{op:'start'})).json());
+      for(const row of rows){
+        const file=await rpc({op:'file',id:row.id},role,token);
+        const blob=await getPdf(file.url);
+        if(await digest(blob)!==file.sha)throw Error('PDF sai mã kiểm tra.');
+        await local('portfolio',{op:'add',ticket,name:row.file_name,pdf:await base64(blob)});
+      }
+      const blob=await (await local('portfolio',{op:'finish',ticket})).blob();
+      saveLocal(blob,'So_dau_bai_'+year.value+'_'+term.value+'_ban_doc_rap.pdf');
+      report.textContent='Đã ráp '+rows.length+' tệp. Mở mục Tệp đính kèm trong PDF để kiểm tra chữ ký của từng bản gốc.';
+    }catch(e){if(ticket)await local('portfolio',{op:'release',ticket}).catch(()=>{});report.textContent=e.message;}
+    finally{setBusy(false);}
+  };
+
+  const mobileMenu=document.getElementById('mobileMoreMenuV54');
+  function sync(){
+    const login=roles();
+    navItem.classList.toggle('d-none',!login.ADMIN&&!login.BGH);
+    if(mobileMenu){
+      const mobile=mobileMenu.querySelector('[data-sodb-pdf-mobile]');
+      if((login.ADMIN||login.BGH)&&!mobile){
+        const open=btn('Ký số','');
+        open.dataset.sodbPdfMobile='1';
+        open.onclick=()=>typeof openRoleTabV54==='function'?openRoleTabV54(menu.id):menu.click();
+        mobileMenu.append(open);
+      }else if(!login.ADMIN&&!login.BGH)mobile?.remove();
+    }
+    if(!login.ADMIN&&!login.BGH){
+      usbStatus.textContent='';usbRequests.replaceChildren();usbManager.open=false;
+      if(infoToken){++queryVersion;infoToken='';clearPreview();chosen.clear();uploadIds.clear();transfers.clear();listRows=[];resultLog.replaceChildren();papers.value='';render();}
+      return;
+    }
+    selectRoleOptions();
+    usbManager.hidden=!login.ADMIN;
+  }
+  menu.addEventListener('shown.bs.tab',async()=>{
+    sync();
+    const role=roles().ADMIN?'ADMIN':'BGH',token=roles()[role];
+    if(!token)return;
+    try{
+      if(infoToken!==token){
+        const info=await rpc({op:'info'},role);
+        if(roles()[role]!==token)return;
+        infoToken=token;year.value=info.year;term.value='HK1';changeTab('library');
+      }else reload();
+    }catch(e){report.textContent=e.message;}
+  });
+  const shell=document.getElementById('appShellV4');
+  const admin=document.getElementById('admin-tab'),bgh=document.getElementById('bgh-workflow-tab-v698');
+  const observer=new MutationObserver(sync);
+  for(const target of [shell,admin,admin?.parentElement,bgh,bgh?.parentElement])if(target)observer.observe(target,{attributes:true,attributeFilter:['class','hidden']});
+  if(mobileMenu)observer.observe(mobileMenu,{childList:true});
+  sync();selectRoleOptions();libraryTab.classList.add('active');signing.hidden=true;
+  upload.hidden=!roles().ADMIN;
+})();

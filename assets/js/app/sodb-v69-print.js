@@ -371,6 +371,7 @@ function layHtmlOnePageA3GiamThi(lop, tuan, bookMode) {
           }
         }
         if(isSpecial){
+          ykienText=signedGroupTeacherNotes(res.matrix)||'Chưa có nhận xét.';
           gvcnNameText='Đào Hoàng Hải';
           const ict=payload.ictPrintSignature;
           const signature=normalizeSignatureUrlV67_1(ict?.signatureUrl||'');
@@ -423,7 +424,7 @@ function layHtmlOnePageA3GiamThi(lop, tuan, bookMode) {
               <div class="col-4"><strong>Điểm TB tuần:</strong> <span class="text-primary fw-bold">${res.summary?.dtbTuan??'0.0'}</span> (<span class="text-success fw-bold">${xepLoaiText}</span>)</div>
               <div class="col-4"><strong>Chưa ký:</strong> <span class="text-danger">${res.summary?.soTietChuaKy??0}</span> tiết</div>
             </div>
-            <div><strong>${isSpecial?'Ý kiến GV phụ trách nhóm:':'Ý kiến GVCN:'}</strong> <span class="fst-italic text-secondary">${escapeHtml(ykienText)}</span></div>
+            <div><strong>${isSpecial?'Nhận xét giáo viên dạy:':'Ý kiến GVCN:'}</strong> <span class="fst-italic text-secondary">${escapeHtml(ykienText)}</span></div>
             <div class="signature-footer">
               <div class="signature-box"><div class="signature-title">${isSpecial?'<span style="display:block;text-align:center">KT. GIÁO VIÊN PHỤ TRÁCH<br>NV CNTT</span>':'GIÁO VIÊN CHỦ NHIỆM'}</div><div class="signature-space">${sigSpaceHtml}</div><div class="fw-bold signature-signer-name-v7046531" style="font-size:8pt;">${escapeHtml(gvcnNameText)}</div></div>
               <div class="signature-box book-bgh-signature"><div class="signature-title">${bghSigner.titleHtml}</div><div class="signature-space" style="position:relative">${bghSigSpaceHtml}${stampHtmlV704649(bghResData)}</div><div class="fw-bold signature-signer-name-v7046531" style="font-size:8pt;">${escapeHtml(bghSigner.name)}</div></div>

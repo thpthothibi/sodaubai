@@ -409,6 +409,28 @@
   }
 
 
+
+  function signedGroupTeacherNotes(matrix){
+    const notes=new Map();
+    for(const cell of Object.values(matrix||{})){
+      if(!cell||cell.isPeriodStatus)continue;
+      const entries=Array.isArray(cell.entries)&&cell.entries.length?cell.entries:[cell];
+      for(const entry of entries){
+        if(!entry||entry.isPeriodStatus)continue;
+        const status=String(entry.trangThaiTiet||'').trim().toUpperCase();
+        if(['NGHI','GV_VANG','BO_TIET'].includes(status))continue;
+        const signature=String(entry.kySo||'').trim();
+        if(!signature||/chưa\s*(ký|xác nhận)/i.test(signature))continue;
+        const name=String(entry.tenGV||'').trim();
+        const text=sodbNhanXetSafeV83({...entry,entries:[entry]}).replace(/\s+/g,' ').trim();
+        if(!name||!text)continue;
+        const key=JSON.stringify([name.toLocaleLowerCase('vi'),text.toLocaleLowerCase('vi')]);
+        if(!notes.has(key))notes.set(key,name+': '+text);
+      }
+    }
+    return [...notes.values()].join(' · ');
+  }
+
   function renderCompactSpecialBookV29(res,mondayOfWeek){
     const tbody=document.getElementById('sodbTableBody');
     const table=tbody?.closest('table');
@@ -562,7 +584,7 @@
     const cacheKey=String(lop)+'|'+String(tuan)+'|'+String(bookMode);
     const cached=sodbViewCacheV6.get(cacheKey);
 
-    function applyChotV10(chotRes,isSpecialBook=false,ictPrintSignature=null){
+    function applyChotV10(chotRes,isSpecialBook=false,ictPrintSignature=null,matrix=null){
       const space=document.getElementById('printGVCNSigSpace');
       const nameElem=document.getElementById('printGVCNName');
       const ykienElem=document.getElementById('printGVCNYKien');
@@ -570,7 +592,9 @@
       const title=document.getElementById('printCloseSignerTitleV6951');
       if(title)title.innerHTML=isSpecialBook?'<span style="display:block;text-align:center">KT. GIÁO VIÊN PHỤ TRÁCH<br>NV CNTT</span>':'GIÁO VIÊN CHỦ NHIỆM';
       if(isSpecialBook){
-        ykienElem.innerText=chotRes?.success?(chotRes.ykien||'Không có ý kiến.'):'Chưa có ý kiến...';
+        const opinionLabel=document.getElementById('printCloseOpinionLabelV6951');
+        if(opinionLabel)opinionLabel.textContent='Nhận xét giáo viên dạy:';
+        ykienElem.textContent=signedGroupTeacherNotes(matrix)||'Chưa có nhận xét.';
         nameElem.innerText='Đào Hoàng Hải';
         const signature=normalizeSignatureUrlV67_1(ictPrintSignature?.signatureUrl||'');
         if(signature){
@@ -629,7 +653,7 @@
       }
       if(res.foundCount===0&&!res.holidayDates?.length){
         tbody.innerHTML=`<tr><td colspan="12" class="text-warning py-3 text-center">Chưa có dữ liệu lớp ${escapeHtml(lop)} - Tuần ${tuan}</td></tr>`;
-        applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature);
+        applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature,res?.matrix);
         applyBghApprovalV684(payload&&payload.bghDuyet,payload&&payload.chot);
         if(typeof renderReviewV7044==='function')renderReviewV7044(payload?.review||null);
         return;
@@ -642,7 +666,7 @@
         document.getElementById('sumDTB').innerText=res.summary.dtbTuan;
         document.getElementById('sumXepLoai').innerText=Number(res.summary.dtbTuan)>=8?'Loại A':(Number(res.summary.dtbTuan)>=6.5?'Loại B':'Loại C');
         document.getElementById('sumTietChuaKy').innerText=res.summary.soTietChuaKy;
-        applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature);
+        applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature,res?.matrix);
         applyBghApprovalV684(payload&&payload.bghDuyet,payload&&payload.chot);
         if(typeof renderReviewV7044==='function')renderReviewV7044(payload?.review||null);
         sodbViewCacheV6.set(cacheKey,{ts:Date.now(),res:payload});
@@ -691,7 +715,7 @@
       document.getElementById('sumDTB').innerText=res.summary.dtbTuan;
       document.getElementById('sumXepLoai').innerText=Number(res.summary.dtbTuan)>=8?'Loại A':(Number(res.summary.dtbTuan)>=6.5?'Loại B':'Loại C');
       document.getElementById('sumTietChuaKy').innerText=res.summary.soTietChuaKy;
-      applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature);
+      applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature,res?.matrix);
       applyBghApprovalV684(payload&&payload.bghDuyet,payload&&payload.chot);
         if(typeof renderReviewV7044==='function')renderReviewV7044(payload?.review||null);
       sodbViewCacheV6.set(cacheKey,{ts:Date.now(),res:payload});

@@ -70,14 +70,27 @@
   frame.append(header,switches,filters);
 
   const upload=el('form',null,'sodb-pdf-panel');
-  const className=input('text','Ví dụ 12A04 hoặc CL2');className.required=true;className.maxLength=80;
-  const week=input('number','Để trống nếu là sổ học kỳ');week.min=1;week.max=53;
-  const papers=input('file');papers.accept='.pdf,application/pdf';papers.multiple=true;papers.required=true;
+  const classMode=selection({filename:'Theo tên PDF',manual:'Nhập lớp hoặc nhóm'});
+  const classModeField=label('Cách gán lớp',classMode);
+  const className=input('text','Ví dụ 12A04 hoặc CL2');className.maxLength=80;
+  const classField=label('Lớp hoặc nhóm',className);
+  const week=input('number','Để trống nếu PDF gộp nhiều tuần');week.min=1;week.max=53;
+  const papers=input('file');papers.accept='.pdf,application/pdf';papers.multiple=true;
+  const directory=input('file');directory.setAttribute('webkitdirectory','');
+  const directoryField=label('Chọn thư mục PDF',directory);
+  const uploadHint=el('p',null,'sodb-pdf-report');
+  uploadHint.setAttribute('role','status');
+  const uploadPreview=el('details',null,'sodb-pdf-placement');
+  const previewSummary=el('summary','Xem lớp được gán');
+  const uploadList=el('ul',null,'sodb-pdf-log');
+  uploadList.style.maxHeight='14rem';
+  uploadList.style.overflowY='auto';
+  uploadPreview.append(previewSummary,uploadList);
   const submit=btn('Lưu PDF vào Supabase','btn btn-primary btn-sm');submit.type='submit';
   const uploadFields=el('div',null,'sodb-pdf-fields');
-  uploadFields.append(label('Lớp hoặc nhóm',className),label('Tuần',week),label('Tệp PDF',papers),submit);
+  uploadFields.append(classModeField,classField,label('Tuần',week),label('Tệp PDF',papers),directoryField,submit);
   const cleanStage=btn('Dọn tệp tạm quá 24 giờ','btn btn-outline-secondary btn-sm mt-2');
-  upload.append(el('h3','Tải PDF chưa ký'),uploadFields,cleanStage);
+  upload.append(el('h3','Tải PDF chưa ký'),uploadFields,uploadHint,uploadPreview,cleanStage);
   frame.append(upload);
 
   const signing=el('div',null,'sodb-pdf-panel');
@@ -414,7 +427,8 @@
     previous.disabled=busy||page===0;next.disabled=busy||!hasNext;
     selectedCount.textContent='Đã chọn '+chosen.size+' tệp';
     pageText.textContent='Trang '+(page+1);
-    for(const ctrl of [year,book,term,folder,classFilter,weekFilter,refresh,libraryTab,signTab,signRole,submit,className,week,papers,toggle,cleanStage])ctrl.disabled=busy;
+    for(const ctrl of [year,book,term,folder,classFilter,weekFilter,refresh,libraryTab,signTab,signRole,classMode,className,week,papers,directory,toggle,cleanStage])ctrl.disabled=busy;
+    submit.disabled=busy||!uploadBatch.length||uploadBatch.some(item=>item.error);
     const selectable=listRows.filter(r=>!r.delete_requested_at);
     toggle.checked=selectable.length>0&&selectable.every(r=>chosen.has(r.id));
     toggle.disabled=busy||!selectable.length;
@@ -449,6 +463,7 @@
           let message;
           try{
             await rpc({op:'delete',id:r.id},'ADMIN',token);
+            for(const [key,entry] of uploadIds)if(entry.id===r.id)uploadIds.delete(key);
             chosen.delete(r.id);clearPreview();
             if(page&&listRows.length===1)page--;
             message='Đã xóa PDF chưa ký.';
@@ -494,7 +509,57 @@
     busy=state;if(message)report.textContent=message;render();
   }
   function log(text){const result=el('li',text);resultLog.append(result);return result;}
+  let uploadBatch=[];
+  const inferClass=()=>book.value==='LOP_CHINH'&&classMode.value==='filename';
+  function updateUploadBatch(){
+    const infer=inferClass(),seen=new Map();
+    classModeField.hidden=book.value!=='LOP_CHINH';
+    classField.hidden=infer;
+    className.required=!infer;
+    directoryField.hidden=!infer;
+    const selected=infer&&directory.files.length?directory.files:papers.files;
+    uploadBatch=[];
+    let ignored=0;
+    for(const file of selected){
+      if(file.webkitRelativePath.split('/').length>2||!/\.pdf$/i.test(file.name)){
+        ignored++;
+        continue;
+      }
+      const code=infer?file.name.slice(0,-4).trim().toUpperCase():className.value.trim().toLocaleUpperCase('vi');
+      const item={file,code,error:''};
+      if(infer&&!/^(10|11|12)A\d{2}$/.test(code))item.error='Tên PDF cần đúng mã lớp, ví dụ 10A01.pdf.';
+      if(!file.size||file.size>limit)item.error='PDF phải có dung lượng lớn hơn 0 và tối đa 50 MB.';
+      if(infer&&seen.has(code)){
+        item.error='Trùng mã lớp trong lượt chọn.';
+        seen.get(code).error=item.error;
+      }
+      if(infer)seen.set(code,item);
+      uploadBatch.push(item);
+    }
+    const invalid=uploadBatch.filter(item=>item.error).length;
+    const hints=[];
+    if(uploadBatch.length)hints.push(uploadBatch.length+' PDF đã chọn');
+    else if(infer)hints.push('Đặt tên PDF theo mã lớp, ví dụ 10A01.pdf.');
+    if(ignored)hints.push('Bỏ qua '+ignored+' tệp khác định dạng hoặc nằm trong thư mục con.');
+    if(invalid)hints.push('Sửa '+invalid+' PDF trong danh sách trước khi lưu.');
+    uploadHint.textContent=hints.join(' · ');
+    uploadPreview.hidden=!uploadBatch.length;
+    uploadPreview.open=invalid>0;
+    uploadList.replaceChildren(...uploadBatch.map(({file,code,error})=>
+      el('li',file.name+(error?' · '+error:code?' → '+code:''))));
+    submit.disabled=busy||!uploadBatch.length||invalid>0;
+  }
+  function clearUploadSelection(){
+    papers.value='';
+    directory.value='';
+    updateUploadBatch();
+  }
   for(const ctrl of [year,book,term,folder,classFilter,weekFilter])ctrl.onchange=filterReset;
+  book.onchange=()=>{clearUploadSelection();filterReset();};
+  classMode.onchange=clearUploadSelection;
+  className.oninput=updateUploadBatch;
+  papers.onchange=()=>{directory.value='';updateUploadBatch();};
+  directory.onchange=()=>{papers.value='';updateUploadBatch();};
   previous.onclick=()=>{--page;reload();};next.onclick=()=>{++page;reload();};refresh.onclick=reload;
   toggle.onchange=()=>{for(const row of listRows){if(toggle.checked&&!row.delete_requested_at)chosen.set(row.id,row);else chosen.delete(row.id);}render();};
   libraryTab.onclick=()=>changeTab('library');signTab.onclick=()=>changeTab('signing');signRole.onchange=()=>{filterReset();refreshUsb();};
@@ -510,25 +575,36 @@
   };
   upload.onsubmit=async e=>{
     e.preventDefault();if(busy||!roles().ADMIN)return;
-    const files=[...papers.files];
-    if(!files.length)return;
+    updateUploadBatch();
+    const batch=uploadBatch;
+    if(!batch.length||batch.some(item=>item.error||!item.code))return;
     const token=roles().ADMIN;
-    const scope={year:year.value,term:term.value,book:book.value,className:className.value,week:week.value};
+    const scope={year:year.value,term:term.value,book:book.value,week:week.value};
+    resultLog.replaceChildren();
     setBusy(true,'Đang lưu PDF…');
     let saved=0;
     try{
-      for(const file of files){
+      for(const [index,{file,code}] of batch.entries()){
         const result=log(file.name);
         try{
-          if(file.size>limit)throw Error('Vượt 50 MB.');
-          const key=JSON.stringify([scope,file.name,file.size,file.lastModified]);
-          if(!uploadIds.has(key))uploadIds.set(key,crypto.randomUUID());
-          await transferPdf(file,{op:'upload',id:uploadIds.get(key),...scope,name:file.name},'ADMIN',token,pct=>report.textContent='Đang tải PDF · '+pct+'%');
+          if(roles().ADMIN!==token)break;
+          const key=JSON.stringify([scope,code,file.name,file.size,file.lastModified]);
+          if(!uploadIds.has(key))uploadIds.set(key,{id:crypto.randomUUID(),saved:false});
+          const entry=uploadIds.get(key);
+          const progress='Đang tải '+(index+1)+'/'+batch.length+' · '+file.name;
+          if(!entry.saved){
+            report.textContent=progress;
+            await transferPdf(file,{op:'upload',id:entry.id,...scope,className:code,name:file.name},
+              'ADMIN',token,pct=>report.textContent=progress+' · '+pct+'%');
+            entry.saved=true;
+          }
           result.append(' · Đã lưu');saved++;
         }catch(err){result.append(' · '+err.message);}
       }
-      if(saved===files.length)papers.value='';
-      await reload();report.textContent='Đã tải lên '+saved+'/'+files.length+' PDF.';
+      if(roles().ADMIN!==token)return;
+      if(saved===batch.length)clearUploadSelection();
+      await reload();report.textContent='Đã lưu '+saved+'/'+batch.length+' PDF.'+
+        (saved<batch.length?' Bấm Lưu lại để thử các tệp chưa lưu.':'');
     }finally{setBusy(false);}
   };
 
@@ -664,7 +740,7 @@
     }
     if(!login.ADMIN&&!login.BGH){
       usbStatus.textContent='';usbRequests.replaceChildren();usbManager.open=false;
-      if(infoToken){++queryVersion;infoToken='';clearPreview();chosen.clear();uploadIds.clear();transfers.clear();listRows=[];resultLog.replaceChildren();papers.value='';render();}
+      if(infoToken){++queryVersion;infoToken='';clearPreview();chosen.clear();uploadIds.clear();transfers.clear();listRows=[];resultLog.replaceChildren();clearUploadSelection();render();}
       return;
     }
     selectRoleOptions();
@@ -678,6 +754,7 @@
       if(infoToken!==token){
         const info=await rpc({op:'info'},role);
         if(roles()[role]!==token)return;
+        if(infoToken){uploadIds.clear();clearUploadSelection();resultLog.replaceChildren();}
         infoToken=token;year.value=info.year;term.value='HK1';changeTab('library');
       }else reload();
     }catch(e){report.textContent=e.message;}
@@ -689,4 +766,5 @@
   if(mobileMenu)observer.observe(mobileMenu,{childList:true});
   sync();selectRoleOptions();libraryTab.classList.add('active');signing.hidden=true;
   upload.hidden=!roles().ADMIN;
+  updateUploadBatch();
 })();

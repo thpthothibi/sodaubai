@@ -424,8 +424,8 @@
         const name=String(entry.tenGV||'').trim();
         const text=sodbNhanXetSafeV83({...entry,entries:[entry]}).replace(/\s+/g,' ').trim();
         if(!name||!text)continue;
-        const key=JSON.stringify([name.toLocaleLowerCase('vi'),text.toLocaleLowerCase('vi')]);
-        if(!notes.has(key))notes.set(key,name+': '+text);
+        const key=text.toLocaleLowerCase('vi');
+        if(!notes.has(key))notes.set(key,text);
       }
     }
     return [...notes.values()].join(' · ');

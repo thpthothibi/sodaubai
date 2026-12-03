@@ -124,6 +124,7 @@
   const anchorTop=input('text','Ví dụ PHÓ HIỆU TRƯỞNG');
   const anchorBottom=input('text','Nhập họ tên người ký');
   const pageMode=selection({auto:'Hiện ảnh ở mọi trang có mốc',individual:'Ký số xác nhận từng trang',last:'Chỉ trang cuối',explicit:'Chọn số trang'});
+  const autoPageOption=pageMode.querySelector('[value="auto"]');
   const individualOption=pageMode.querySelector('[value="individual"]');
   const pageNo=input('number','Ví dụ 2');pageNo.min=1;
   const pageField=label('Số trang',pageNo);
@@ -183,8 +184,12 @@
       throw Error('Nhập số trang cần xử lý, bắt đầu từ 1.');
     const options={page:pageMode.value==='explicit'?pageNo.value:'',lastPage:pageMode.value==='last',
       anchorTop:anchorTop.value.trim(),anchorBottom:anchorBottom.value.trim()};
-    if(stage==='seal')return {...options,sealSize:sealSize.value,overlap:overlap.value,
-      offsetX:offsetX.value,offsetY:offsetY.value,side:side.value,imageOnly:sealPng.checked};
+    if(stage==='seal'){
+      const sealEachPage=pageMode.value==='individual';
+      if(sealEachPage&&(!options.anchorTop||!options.anchorBottom))throw Error('Nhập cả mốc chức danh và họ tên để đóng dấu.');
+      return {...options,sealEachPage,sealSize:sealSize.value,overlap:overlap.value,
+        offsetX:offsetX.value,offsetY:offsetY.value,side:side.value,imageOnly:sealPng.checked};
+    }
     if(positionMode.value==='manual'&&(left.value===''||top.value===''))
       throw Error('Nhập cả Trái và Trên khi chọn tọa độ thủ công.');
     const manual=positionMode.value==='manual';
@@ -197,13 +202,14 @@
   }
   function drawPositionSketch(){
     const sealing=signRole.value==='ADMIN';
-    individualOption.hidden=individualOption.disabled=sealing;
-    if(sealing&&pageMode.value==='individual')pageMode.value='auto';
+    autoPageOption.textContent=sealing?'Theo ô ký BGH':'Hiện ảnh ở mọi trang có mốc';
+    individualOption.textContent=sealing?'Đóng dấu số ở các trang có mốc':'Ký số xác nhận từng trang';
     signConfig.hidden=sealing;sealConfig.hidden=!sealing;
     manualFields.hidden=positionMode.value!=='manual';
     pageField.hidden=pageMode.value!=='explicit';
     signatureField.hidden=imageSource.value!=='file';
-    pageHint.textContent=sealing?'Dấu đặt theo vị trí chữ ký BGH trong PDF.':
+    pageHint.textContent=sealing?(pageMode.value==='individual'?
+      'Chỉ đóng dấu giữa chức danh và họ tên. Trang thiếu một trong hai mốc được bỏ qua.':'Dấu đặt theo vị trí chữ ký BGH trong PDF.'):
       pageMode.value==='individual'?'Mỗi trang có một ô ký số. Trang thiếu mốc dùng góc trống. Xem thử ưu tiên trang đặt ô ở góc.':
       'Tự dò đặt ảnh dưới chức vụ ở mọi trang có đúng một cặp mốc. Một chữ ký số xác thực toàn bộ PDF.';
     anchorTop.disabled=!sealing&&positionMode.value==='manual';
@@ -284,6 +290,7 @@
       if(supported.weeklyPortfolio)features.push('ráp PDF theo tuần');
       if(supported.allPageImages)features.push('hiện ảnh ký ở nhiều trang');
       if(supported.signEachPage)features.push('ký số xác nhận từng trang');
+      if(supported.sealMatchedPages)features.push('đóng dấu số ở các trang có mốc');
       if(!features.length)throw Error('Đã kết nối, nhưng bộ ký đang chạy cần cập nhật.');
       report.textContent='Đã kết nối bộ ký Windows. Hỗ trợ '+features.join(' và ')+'.';
     }catch(err){report.textContent=err.message;}
@@ -440,10 +447,15 @@
     report.textContent='Cắm đúng USB và xác nhận đăng ký trên Windows.';
     const challenge=await rpc({op:'usb_challenge'},role,token);
     const proof=await (await local('enroll-usb',{id:challenge.id,pdf:challenge.pdf,role})).json();
-    await rpc({op:'usb_proof',id:challenge.id,fingerprint:proof.fingerprint,pdf:proof.pdf},role,token);
+    const status=await rpc({op:'usb_proof',id:challenge.id,fingerprint:proof.fingerprint,pdf:proof.pdf},role,token);
     await refreshUsb();
     if(roles().ADMIN)await loadUsbRequests();
-    report.textContent='Đã gửi yêu cầu. Quản trị mở Duyệt và quản lý USB để xác nhận.';
+    report.textContent=status.alreadyApproved?'USB này đã được duyệt. Có thể ký ngay.':
+      'Đã gửi yêu cầu. Quản trị mở Duyệt và quản lý USB để xác nhận.';
+  }
+  async function requireSealEachPage(options){
+    if(options.sealEachPage&&!(await (await local('capabilities',{})).json()).sealMatchedPages)
+      throw Error('Cần cập nhật bộ ký Windows để bỏ qua trang thiếu mốc khi đóng dấu.');
   }
   async function loadUsbRequests(){
     const token=roles().ADMIN;
@@ -744,6 +756,7 @@
     setBusy(true,'Đang dựng bản xem thử…');
     try{
       const options=positionOptions(stage);
+      await requireSealEachPage(options);
       const signatureImage=await webSignatureImage(stage,token,options.allMatches,options.signEachPage);
       const file=await rpc({op:'file',id:row.id,version:stage==='seal'?'signed':'original'},role,token);
       const pdf=await getPdf(file.url);
@@ -759,7 +772,7 @@
       const matchCount=Number(response.headers.get('X-SODB-Match-Count'));
       if(matchCount>1&&matchedPages){
         const pages=matchedPages.split(',');
-        caption.append((options.signEachPage?' · Ô ký số ở trang ':' · Ảnh ký sẽ hiện ở trang ')+
+        caption.append((options.sealEachPage?' · Ô dấu số ở trang ':options.signEachPage?' · Ô ký số ở trang ':' · Ảnh ký sẽ hiện ở trang ')+
           pages.join(', ')+(matchCount>pages.length?'… ('+matchCount+' trang)':''));
       }
       const dismiss=btn('Đóng bản xem');
@@ -789,6 +802,7 @@
         else await enrollUsb(role,token);
         return;
       }
+      await requireSealEachPage(position);
       const signatureImage=await webSignatureImage(stage,token,position.allMatches,position.signEachPage);
       for(const row of rows){
         const line=log(jobLabel(row));
@@ -803,7 +817,7 @@
           const pageCount=Number(reply.headers.get('X-SODB-Match-Count'));
           await reply.arrayBuffer();
           if(!ticket)throw Error('Hãy cập nhật bộ ký Windows đi kèm.');
-          const label=jobLabel(row)+(pageCount>1?(position.signEachPage?' · Ký số ':' · Hiện ảnh ở ')+pageCount+' trang':page?' · Trang '+page:'');
+          const label=jobLabel(row)+(pageCount>1?(position.sealEachPage?' · Đóng dấu ':position.signEachPage?' · Ký số ':' · Hiện ảnh ở ')+pageCount+' trang':page?' · Trang '+page:'');
           tokens.push({row,line,ticket,sha:prepared.sha,label});
           line.textContent=label+' · Chờ xác nhận USB';
         }catch(e){line.append(' · '+e.message);}

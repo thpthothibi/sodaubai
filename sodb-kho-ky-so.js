@@ -58,8 +58,8 @@
   header.append(el('h2','Ký số Sổ đầu bài'),el('span',null,'sodb-pdf-role'));
   const roleCaption=header.lastElementChild;
   const switches=el('div',null,'sodb-pdf-switch');
-  const libraryTab=btn('Sổ đầu bài'),signTab=btn('Ký số');
-  switches.append(libraryTab,signTab);
+  const libraryTab=btn('Sổ đầu bài'),signTab=btn('Ký số'),archiveTab=btn('SĐB đã ký số');
+  switches.append(libraryTab,signTab,archiveTab);
   const filters=el('div',null,'sodb-pdf-fields');
   const year=input('text','2026-2027');year.maxLength=9;
   const book=selection(types),term=selection(terms),folder=selection({ALL:'Tất cả',UNSIGNED:'Chưa ký',SIGNED:'BGH đã ký',SEALED:'Đã đóng dấu'});
@@ -67,8 +67,9 @@
   const weekFilter=input('number','Tất cả');weekFilter.min=1;weekFilter.max=53;
   const refresh=btn('Tải lại');
   const openPortfolio=btn('Mở bản ráp đã lưu');
+  const weekFilterField=label('Lọc tuần',weekFilter),folderField=label('Trạng thái',folder);
   filters.append(label('Năm học',year),label('Loại sổ',book),label('Học kỳ',term),
-    label('Lọc lớp / nhóm',classFilter),label('Lọc tuần',weekFilter),label('Trạng thái',folder),refresh,openPortfolio);
+    label('Lọc lớp / nhóm',classFilter),weekFilterField,folderField,refresh,openPortfolio);
   frame.append(header,switches,filters);
 
   const upload=el('form',null,'sodb-pdf-panel');
@@ -103,7 +104,8 @@
   bundleButton.title='Lưu thay bản ráp cùng lớp hoặc nhóm, loại sổ, năm học và kỳ';
   const wake=el('a','Mở bộ ký Windows','btn btn-outline-secondary btn-sm');
   wake.href='sodb-ky-usb://open';
-  usbBar.append(label('Tác vụ',signRole),signButton,bundleButton,wake);
+  const checkBridge=btn('Kiểm tra bộ ký');
+  usbBar.append(label('Tác vụ',signRole),signButton,bundleButton,wake,checkBridge);
   const enrollButton=btn('Đăng ký USB');
   usbBar.append(enrollButton);
   const usbStatus=el('p',null,'sodb-pdf-report');
@@ -121,10 +123,10 @@
   const anchorsRow=el('div',null,'sodb-pdf-fields');
   const anchorTop=input('text','Ví dụ PHÓ HIỆU TRƯỞNG');
   const anchorBottom=input('text','Nhập họ tên người ký');
-  const pageMode=selection({auto:'Tự dò tất cả các trang',last:'Chỉ trang cuối',explicit:'Chọn số trang'});
+  const pageMode=selection({auto:'Hiện ảnh ở mọi trang có mốc',last:'Chỉ trang cuối',explicit:'Chọn số trang'});
   const pageNo=input('number','Ví dụ 2');pageNo.min=1;
   const pageField=label('Số trang',pageNo);
-  const pageHint=el('p','Tự dò tìm một vị trí khớp trên các trang của PDF.');
+  const pageHint=el('p','Tự dò đặt ảnh ký ở mọi trang có mốc khớp.');
   anchorTop.maxLength=anchorBottom.maxLength=150;
   anchorsRow.append(label('Mốc trên · Chức danh',anchorTop),label('Mốc dưới · Họ tên',anchorBottom),
     label('Phạm vi tìm vị trí',pageMode),pageField);
@@ -186,7 +188,8 @@
       throw Error('Nhập cả Trái và Trên khi chọn tọa độ thủ công.');
     const manual=positionMode.value==='manual';
     if(manual&&pageMode.value==='auto')throw Error('Khi nhập tọa độ, chọn số trang hoặc Chỉ trang cuối.');
-    return {...options,positionMode:positionMode.value,signWidth:signWidth.value,signHeight:signHeight.value,
+    return {...options,allMatches:!manual&&pageMode.value==='auto',positionMode:positionMode.value,
+      signWidth:signWidth.value,signHeight:signHeight.value,
       left:manual?left.value:0,top:manual?top.value:0,imageOnly:true};
   }
   function drawPositionSketch(){
@@ -196,7 +199,7 @@
     pageField.hidden=pageMode.value!=='explicit';
     signatureField.hidden=imageSource.value!=='file';
     pageHint.textContent=sealing?'Dấu đặt theo vị trí chữ ký BGH trong PDF.':
-      'Tự dò kiểm tra toàn bộ PDF và chọn trang cuối cùng có mốc khớp. Chọn số trang để đổi vị trí.';
+      'Tự dò đặt ảnh dưới chức vụ ở mọi trang có đúng một cặp mốc. Một chữ ký số xác thực toàn bộ PDF.';
     anchorTop.disabled=!sealing&&positionMode.value==='manual';
     anchorBottom.disabled=anchorTop.disabled;
     overlapLabel.firstChild.textContent='Che chữ ký '+overlap.value+'%';
@@ -227,6 +230,8 @@
   const toggle=input('checkbox');toggle.className='form-check-input';toggle.setAttribute('aria-label','Chọn tất cả tệp trên trang');
   const th=el('th');th.append(toggle);head.append(th);
   for(const name of ['Tệp PDF','Lớp / nhóm','Tuần','Học kỳ','Trạng thái','Tệp lưu'])head.append(el('th',name));
+  const archiveHead=table.tHead.insertRow();archiveHead.hidden=true;
+  for(const name of ['Lớp / nhóm','Tệp hiện hành','Kỳ','Trạng thái','Thao tác'])archiveHead.append(el('th',name));
   const content=table.createTBody();tableWrap.append(table);
   const pager=el('div',null,'sodb-pdf-pager');
   const previous=btn('Trang trước'),next=btn('Trang sau'),pageText=el('span'),selectedCount=el('span');
@@ -253,18 +258,45 @@
         method:'POST',headers:{'Content-Type':'application/json','X-SODB-Client':'1'},
         body:JSON.stringify(data),credentials:'omit',cache:'no-store',redirect:'error'
       });
-    }catch{throw Error('Chưa kết nối được bộ ký Windows. Bấm Mở bộ ký Windows rồi thử lại.');}
-    if(!response.ok)throw Error((await response.text()).slice(0,350)||'Bộ ký Windows trả lỗi.');
+    }catch{throw Error('Không kết nối được bộ ký trên máy này. Mở 2_MO_KET_NOI.cmd và kiểm tra cửa sổ báo “Sẵn sàng ký”.');}
+    if(!response.ok){
+      const message=(await response.text()).trim().slice(0,350);
+      if(response.status===404)throw Error('Bộ ký đang chạy thiếu chức năng này. Thoát bản cũ rồi mở 2_MO_KET_NOI.cmd từ thư mục đã cập nhật.');
+      if(response.status===403&&!message)throw Error('Bộ ký từ chối kết nối của trang. Kiểm tra đang mở đúng trang Sổ đầu bài và đúng bộ ký Windows.');
+      if(response.status===413&&!message)throw Error('Dữ liệu PDF hoặc ảnh vượt giới hạn của bộ ký Windows.');
+      throw Error(message||'Bộ ký Windows báo lỗi HTTP '+response.status+'.');
+    }
     return response;
   }
+  checkBridge.onclick=async()=>{
+    if(busy)return;
+    setBusy(true,'Đang kiểm tra kết nối bộ ký Windows…');
+    try{
+      const supported=await (await local('capabilities',{})).json();
+      const features=[];
+      if(supported.signatureImage)features.push('dùng ảnh chữ ký từ web');
+      if(supported.weeklyPortfolio)features.push('ráp PDF theo tuần');
+      if(supported.allPageImages)features.push('hiện ảnh ký ở nhiều trang');
+      if(!features.length)throw Error('Đã kết nối, nhưng bộ ký đang chạy cần cập nhật.');
+      report.textContent='Đã kết nối bộ ký Windows. Hỗ trợ '+features.join(' và ')+'.';
+    }catch(err){report.textContent=err.message;}
+    finally{setBusy(false);}
+  };
   const base64=(blob)=>new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve(String(reader.result).split(',')[1]);
     reader.onerror=()=>reject(Error('Không đọc được tệp.'));
     reader.readAsDataURL(blob);
   });
-  async function webSignatureImage(stage,token){
-    if(stage!=='sign'||imageSource.value==='windows')return '';
+  async function webSignatureImage(stage,token,allMatches=false){
+    if(stage!=='sign')return '';
+    const useWebImage=imageSource.value!=='windows';
+    if(useWebImage||allMatches){
+      const capabilities=await (await local('capabilities',{})).json();
+      if(allMatches&&!capabilities.allPageImages)throw Error('Cần cập nhật bộ ký Windows để hiện ảnh ký ở nhiều trang.');
+      if(useWebImage&&!capabilities.signatureImage)throw Error('Cần cập nhật bộ ký Windows để dùng ảnh từ trang web.');
+    }
+    if(!useWebImage)return '';
     let image=signatureFile.files[0];
     if(imageSource.value==='account'){
       const result=await rpc({op:'signature_image'},'BGH',token);
@@ -278,8 +310,6 @@
     }
     if(!image||!image.size||image.size>2*1024*1024||!['image/png','image/jpeg'].includes(image.type))
       throw Error('Chọn ảnh PNG hoặc JPG tối đa 2 MiB. Nếu ảnh đã lưu không đọc được, hãy tải từ máy.');
-    const capabilities=await (await local('capabilities',{})).json();
-    if(!capabilities.signatureImage)throw Error('Cần cập nhật bộ ký Windows để dùng ảnh từ trang web.');
     if(roles().BGH!==token)throw Error('Phiên BGH đã đổi. Mở lại menu Ký số.');
     return base64(image);
   }
@@ -467,11 +497,11 @@
     pageNo.disabled=busy||pageMode.value!=='explicit';
     anchorTop.disabled=anchorBottom.disabled=busy||(stage==='sign'&&positionMode.value==='manual');
     tryPosition.disabled=busy||!available(stage).length;
-    usbManager.hidden=!roles().ADMIN;enrollButton.disabled=busy;usbRefresh.disabled=busy;
+    usbManager.hidden=!roles().ADMIN;enrollButton.disabled=busy;usbRefresh.disabled=busy;checkBridge.disabled=busy;
     previous.disabled=busy||page===0;next.disabled=busy||!hasNext;
-    selectedCount.textContent='Đã chọn '+chosen.size+' tệp';
+    selectedCount.textContent=tab==='archive'?'':('Đã chọn '+chosen.size+' tệp');
     pageText.textContent='Trang '+(page+1);
-    for(const ctrl of [year,book,term,folder,classFilter,weekFilter,refresh,openPortfolio,libraryTab,signTab,signRole,classMode,className,week,papers,directory,toggle,cleanStage])ctrl.disabled=busy;
+    for(const ctrl of [year,book,term,folder,classFilter,weekFilter,refresh,openPortfolio,libraryTab,signTab,archiveTab,signRole,classMode,className,week,papers,directory,toggle,cleanStage])ctrl.disabled=busy;
     submit.disabled=busy||!uploadBatch.length||uploadBatch.some(item=>item.error);
     const selectable=listRows.filter(r=>!r.delete_requested_at);
     toggle.checked=selectable.length>0&&selectable.every(r=>chosen.has(r.id));
@@ -485,6 +515,42 @@
   }
   function render(){
     content.replaceChildren();
+    if(tab==='archive'){
+      for(const item of listRows){
+        const row=content.insertRow();
+        const isPortfolio=item.kind==='portfolio',file=item.file;
+        const name=isPortfolio?portfolioName(item):file.file_name;
+        for(const value of [item.className,name,terms[isPortfolio?item.term:file.term],
+          isPortfolio?'Đã ráp':states[file.status]])row.insertCell().textContent=value;
+        const actionsCell=row.insertCell(),view=btn('Xem'),download=btn('Tải');
+        view.disabled=download.disabled=busy;
+        const open=async save=>{
+          try{
+            if(!isPortfolio){await openFile(file,save);return;}
+            const {year,book,term,className}=item;
+            const result=await rpc({op:'portfolio_get',year,book,term,className});
+            if(!result.found){await reload();throw Error('Bản ráp không còn trong kho.');}
+            const pdf=await getPdf(result.url);
+            if(save)saveLocal(pdf,name);else showPdf(pdf,name);
+          }catch(e){report.textContent=e.message;}
+        };
+        view.onclick=()=>open(false);download.onclick=()=>open(true);
+        actionsCell.append(view,download);
+        if(!isPortfolio&&item.count>1){
+          const more=btn('Mở kho PDF ('+item.count+' tệp đã ký)','btn btn-link btn-sm');more.disabled=busy;
+          more.onclick=()=>{
+            classFilter.value=item.className;weekFilter.value='';folder.value='ALL';
+            changeTab('signing');
+          };
+          actionsCell.append(more);
+        }
+      }
+      if(!listRows.length){
+        const cell=content.insertRow().insertCell();cell.colSpan=5;cell.textContent='Chưa có sổ đã ký theo bộ lọc này.';
+      }
+      buttons();
+      return;
+    }
     for(const r of listRows){
       const row=content.insertRow(),select=input('checkbox');
       select.className='form-check-input';select.checked=chosen.has(r.id);
@@ -533,20 +599,28 @@
     const version=++queryVersion;
     report.textContent='Đang tải danh sách…';
     try{
-      const r=await rpc({op:'list',year:year.value,book:book.value,term:term.value,folder:folder.value,classFilter:classFilter.value,weekFilter:weekFilter.value,page});
+      const scope={year:year.value,book:book.value,term:term.value,classFilter:classFilter.value,page};
+      const r=await rpc(tab==='archive'?{...scope,op:'signed_books'}:
+        {...scope,op:'list',folder:folder.value,weekFilter:weekFilter.value});
       if(queryVersion!==version)return;
       listRows=r.rows;hasNext=r.hasNext;
-      for(const row of listRows)if(row.delete_requested_at)chosen.delete(row.id);else if(chosen.has(row.id))chosen.set(row.id,row);
+      if(tab!=='archive'){
+        for(const row of listRows)if(row.delete_requested_at)chosen.delete(row.id);else if(chosen.has(row.id))chosen.set(row.id,row);
+      }
       report.textContent='';render();
     }catch(e){if(version===queryVersion){listRows=[];hasNext=false;render();report.textContent=e.message;}}
   }
   function filterReset(){page=0;chosen.clear();clearPreview();reload();}
   function changeTab(value){
     tab=value;
-    libraryTab.classList.toggle('active',tab==='library');signTab.classList.toggle('active',tab==='signing');
-    libraryTab.setAttribute('aria-pressed',String(tab==='library'));signTab.setAttribute('aria-pressed',String(tab==='signing'));
+    for(const [key,button] of [['library',libraryTab],['signing',signTab],['archive',archiveTab]]){
+      button.classList.toggle('active',tab===key);button.setAttribute('aria-pressed',String(tab===key));
+    }
     upload.hidden=tab!=='library'||!roles().ADMIN;
     signing.hidden=tab!=='signing';
+    head.hidden=tab==='archive';archiveHead.hidden=tab!=='archive';
+    weekFilterField.hidden=folderField.hidden=openPortfolio.hidden=tab==='archive';
+    listRows=[];hasNext=false;resultLog.replaceChildren();render();
     usbStatus.textContent='';
     filterReset();
     refreshUsb();
@@ -609,7 +683,8 @@
   directory.onchange=()=>{papers.value='';updateUploadBatch();};
   previous.onclick=()=>{--page;reload();};next.onclick=()=>{++page;reload();};refresh.onclick=reload;
   toggle.onchange=()=>{for(const row of listRows){if(toggle.checked&&!row.delete_requested_at)chosen.set(row.id,row);else chosen.delete(row.id);}render();};
-  libraryTab.onclick=()=>changeTab('library');signTab.onclick=()=>changeTab('signing');signRole.onchange=()=>{filterReset();refreshUsb();};
+  libraryTab.onclick=()=>changeTab('library');signTab.onclick=()=>changeTab('signing');
+  archiveTab.onclick=()=>changeTab('archive');signRole.onchange=()=>{filterReset();refreshUsb();};
   submit.onclick=()=>{if(!busy&&!roles().ADMIN)report.textContent='Tài khoản quản trị mới được tải PDF.';};
   cleanStage.onclick=async()=>{
     if(busy||!roles().ADMIN||!confirm('Dọn các PDF tạm đã quá 24 giờ?'))return;
@@ -661,7 +736,7 @@
     setBusy(true,'Đang dựng bản xem thử…');
     try{
       const options=positionOptions(stage);
-      const signatureImage=await webSignatureImage(stage,token);
+      const signatureImage=await webSignatureImage(stage,token,options.allMatches);
       const file=await rpc({op:'file',id:row.id,version:stage==='seal'?'signed':'original'},role,token);
       const pdf=await getPdf(file.url);
       if(await digest(pdf)!==file.sha)throw Error('PDF sai mã kiểm tra.');
@@ -676,7 +751,7 @@
       const matchCount=Number(response.headers.get('X-SODB-Match-Count'));
       if(matchCount>1&&matchedPages){
         const pages=matchedPages.split(',');
-        caption.append(' · Mốc khớp ở trang '+pages.join(', ')+(matchCount>pages.length?'… ('+matchCount+' trang)':''));
+        caption.append(' · Ảnh ký sẽ hiện ở trang '+pages.join(', ')+(matchCount>pages.length?'… ('+matchCount+' trang)':''));
       }
       const dismiss=btn('Đóng bản xem');
       dismiss.onclick=clearPreview;
@@ -705,7 +780,7 @@
         else await enrollUsb(role,token);
         return;
       }
-      const signatureImage=await webSignatureImage(stage,token);
+      const signatureImage=await webSignatureImage(stage,token,position.allMatches);
       for(const row of rows){
         const line=log(jobLabel(row));
         try{
@@ -716,9 +791,10 @@
             pdf:await base64(blob),label:jobLabel(row),fingerprint:prepared.fingerprint,...position
           });
           const ticket=reply.headers.get('X-SODB-Job'),page=reply.headers.get('X-SODB-Page');
+          const pageCount=Number(reply.headers.get('X-SODB-Match-Count'));
           await reply.arrayBuffer();
           if(!ticket)throw Error('Hãy cập nhật bộ ký Windows đi kèm.');
-          const label=jobLabel(row)+(page?' · Trang '+page:'');
+          const label=jobLabel(row)+(pageCount>1?' · Hiện ảnh ở '+pageCount+' trang':page?' · Trang '+page:'');
           tokens.push({row,line,ticket,sha:prepared.sha,label});
           line.textContent=label+' · Chờ xác nhận USB';
         }catch(e){line.append(' · '+e.message);}
@@ -803,9 +879,7 @@
     resultLog.replaceChildren();
     setBusy(true,'Đang ráp bản đọc và đính kèm PDF đã ký…');
     try{
-      let capabilities;
-      try{capabilities=await (await local('capabilities',{})).json();}
-      catch{throw Error('Mở bộ ký Windows phiên bản mới để ráp theo tuần và giữ ảnh chữ ký.');}
+      const capabilities=await (await local('capabilities',{})).json();
       if(!capabilities.weeklyPortfolio)throw Error('Hãy cập nhật bộ ký Windows để ráp theo tuần và giữ ảnh chữ ký.');
       ({ticket}=await (await local('portfolio',{op:'start'})).json());
       for(const [index,row] of rows.entries()){

@@ -66,8 +66,9 @@
   const classFilter=input('search','Ví dụ CL2');classFilter.maxLength=80;
   const weekFilter=input('number','Tất cả');weekFilter.min=1;weekFilter.max=53;
   const refresh=btn('Tải lại');
+  const openPortfolio=btn('Mở bản ráp đã lưu');
   filters.append(label('Năm học',year),label('Loại sổ',book),label('Học kỳ',term),
-    label('Lọc lớp / nhóm',classFilter),label('Lọc tuần',weekFilter),label('Trạng thái',folder),refresh);
+    label('Lọc lớp / nhóm',classFilter),label('Lọc tuần',weekFilter),label('Trạng thái',folder),refresh,openPortfolio);
   frame.append(header,switches,filters);
 
   const upload=el('form',null,'sodb-pdf-panel');
@@ -98,7 +99,8 @@
   const signRole=selection({BGH:'Ký bằng USB BGH',ADMIN:'Đóng dấu bằng USB trường'});
   const usbBar=el('div',null,'sodb-pdf-fields');
   const signButton=btn('Ký số 1 chạm','btn btn-primary btn-sm');
-  const bundleButton=btn('Ráp PDF đã ký');
+  const bundleButton=btn('Ráp và lưu vào kho');
+  bundleButton.title='Lưu thay bản ráp cùng lớp hoặc nhóm, loại sổ, năm học và kỳ';
   const wake=el('a','Mở bộ ký Windows','btn btn-outline-secondary btn-sm');
   wake.href='sodb-ky-usb://open';
   usbBar.append(label('Tác vụ',signRole),signButton,bundleButton,wake);
@@ -366,13 +368,22 @@
     const r=await rpc({op:'file',id:row.id,version});
     const blob=await getPdf(r.url);
     if(download){saveLocal(blob,row.file_name);return;}
+    showPdf(blob,row.file_name);
+  }
+  function showPdf(blob,name){
     clearPreview();
     previewUrl=URL.createObjectURL(blob);
     const dismiss=btn('Đóng bản xem');
     const link=el('a','Mở trong tab riêng','btn btn-link btn-sm');
     link.href=previewUrl;link.target='_blank';link.rel='noopener';
-    const viewer=el('iframe');viewer.src=previewUrl;viewer.title='Xem '+row.file_name;
-    dismiss.onclick=clearPreview;preview.append(dismiss,link,viewer);preview.hidden=false;
+    const download=btn('Tải PDF','btn btn-link btn-sm');
+    download.onclick=()=>saveLocal(blob,name);
+    const viewer=el('iframe');viewer.src=previewUrl;viewer.title='Xem '+name;
+    dismiss.onclick=clearPreview;preview.append(dismiss,link,download,viewer);preview.hidden=false;
+  }
+  function portfolioName(scope){
+    const code=scope.className.replace(/[^\p{L}\p{N}_-]+/gu,'_');
+    return 'So_dau_bai_'+code+'_'+scope.year+'_'+scope.term+'_ban_rap.pdf';
   }
   async function refreshUsb(){
     if(tab!=='signing')return;
@@ -460,7 +471,7 @@
     previous.disabled=busy||page===0;next.disabled=busy||!hasNext;
     selectedCount.textContent='Đã chọn '+chosen.size+' tệp';
     pageText.textContent='Trang '+(page+1);
-    for(const ctrl of [year,book,term,folder,classFilter,weekFilter,refresh,libraryTab,signTab,signRole,classMode,className,week,papers,directory,toggle,cleanStage])ctrl.disabled=busy;
+    for(const ctrl of [year,book,term,folder,classFilter,weekFilter,refresh,openPortfolio,libraryTab,signTab,signRole,classMode,className,week,papers,directory,toggle,cleanStage])ctrl.disabled=busy;
     submit.disabled=busy||!uploadBatch.length||uploadBatch.some(item=>item.error);
     const selectable=listRows.filter(r=>!r.delete_requested_at);
     toggle.checked=selectable.length>0&&selectable.every(r=>chosen.has(r.id));
@@ -753,6 +764,23 @@
     }finally{setBusy(false);}
   };
 
+  openPortfolio.onclick=async()=>{
+    if(busy)return;
+    const scope={year:year.value.trim(),book:book.value,term:term.value,className:classFilter.value.trim()};
+    if(!scope.className){report.textContent='Nhập mã lớp hoặc nhóm để mở bản ráp đã lưu.';classFilter.focus();return;}
+    const role=activeRole(),token=roles()[role];
+    setBusy(true,'Đang mở bản ráp trong kho…');
+    try{
+      const result=await rpc({op:'portfolio_get',...scope},role,token);
+      if(!result.found){clearPreview();report.textContent='Chưa có bản ráp cho lớp hoặc nhóm và kỳ đã chọn.';return;}
+      const pdf=await getPdf(result.url);
+      showPdf(pdf,portfolioName(scope));
+      preview.scrollIntoView({block:'nearest'});
+      report.textContent='Đã mở bản ráp hiện hành · '+scope.className+' · '+terms[scope.term];
+    }catch(err){report.textContent=err.message;}
+    finally{setBusy(false);}
+  };
+
   bundleButton.onclick=async()=>{
     const rows=available('bundle'),role=activeRole(),token=roles()[role];
     if(busy||!rows.length)return;
@@ -762,7 +790,17 @@
       report.textContent='Chỉ chọn các PDF cùng lớp hoặc nhóm, loại sổ và năm học cho một bản ráp.';
       return;
     }
-    let ticket;
+    const period=new Set(rows.map(row=>row.term)).size===1?first.term:'CA_NAM';
+    const scope={className:first.class_name,year:first.school_year,book:first.book_type,term:period};
+    const payload={op:'portfolio_save',id:crypto.randomUUID(),...scope,sources:[]};
+    let ticket,pdf;
+    const persist=async()=>{
+      await transferPdf(pdf,payload,role,token,pct=>report.textContent='Đang lưu bản ráp vào kho · '+pct+'%');
+      showPdf(pdf,portfolioName(scope));
+      preview.scrollIntoView({block:'nearest'});
+      report.textContent='Đã lưu bản ráp hiện hành · '+scope.className+' · '+terms[period]+' · '+rows.length+' PDF gốc đính kèm.';
+    };
+    resultLog.replaceChildren();
     setBusy(true,'Đang ráp bản đọc và đính kèm PDF đã ký…');
     try{
       let capabilities;
@@ -778,15 +816,31 @@
           if(await digest(blob)!==file.sha)throw Error('PDF sai mã kiểm tra.');
           await local('portfolio',{op:'add',ticket,name:row.file_name,pdf:await base64(blob),
             sha:file.sha,week:row.week,term:row.term,createdAt:row.created_at});
+          payload.sources.push({id:row.id,sha:file.sha});
         }catch(err){throw Error(row.file_name+' · '+err.message);}
       }
-      const period=new Set(rows.map(row=>row.term)).size===1?first.term:'CA_NAM';
       const subject=types[first.book_type]+' · '+first.class_name+' · '+first.school_year+' · '+terms[period];
-      const blob=await (await local('portfolio',{op:'finish',ticket,subject})).blob();
-      const classLabel=first.class_name.replace(/[^\p{L}\p{N}_-]+/gu,'_');
-      saveLocal(blob,'So_dau_bai_'+classLabel+'_'+first.school_year+'_'+period+'_ban_rap.pdf');
-      report.textContent='Đã ráp '+rows.length+' tệp. Mở mục Tệp đính kèm trong PDF để kiểm tra chữ ký của từng bản gốc.';
-    }catch(e){if(ticket)await local('portfolio',{op:'release',ticket}).catch(()=>{});report.textContent=e.message;}
+      pdf=await (await local('portfolio',{op:'finish',ticket,subject})).blob();
+      ticket='';
+      if(pdf.size>limit)throw Error('Bản ráp vượt 50 MB. Hãy ráp theo học kỳ hoặc dùng PDF nguồn nhỏ hơn.');
+      await persist();
+    }catch(e){
+      if(ticket)await local('portfolio',{op:'release',ticket}).catch(()=>{});
+      report.textContent=e.message;
+      if(pdf&&pdf.size<=limit){
+        const retry=btn('Thử lưu bản ráp lại');
+        const entry=log('Bản ráp đã tạo · '+scope.className+' · '+terms[period]);
+        entry.append(retry);
+        retry.onclick=async()=>{
+          if(busy)return;
+          retry.disabled=true;
+          setBusy(true,'Đang lưu lại bản ráp…');
+          try{await persist();entry.remove();}
+          catch(err){report.textContent=err.message;}
+          finally{retry.disabled=false;setBusy(false);}
+        };
+      }
+    }
     finally{setBusy(false);}
   };
 

@@ -4,6 +4,7 @@
   if(!nav||!tabs||document.getElementById('sodb-pdf-menu'))return;
 
   const types={LOP_CHINH:'Sổ đầu bài lớp',GDTC:'Sổ đầu bài GDTC',CHUYEN_DE:'Sổ đầu bài Chuyên đề'};
+  const sampleCodes={LOP_CHINH:'10A01',GDTC:'CL2',CHUYEN_DE:'CD12-LY-01'};
   const terms={HK1:'Học kỳ 1',HK2:'Học kỳ 2',CA_NAM:'Cả năm'};
   const states={UNSIGNED:'Chưa ký',SIGNED:'BGH đã ký',SEALED:'Đã đóng dấu'};
   const actions={sign:'BGH ký số',seal:'Đóng dấu số'};
@@ -71,7 +72,7 @@
 
   const upload=el('form',null,'sodb-pdf-panel');
   const classMode=selection({filename:'Theo tên PDF',manual:'Nhập lớp hoặc nhóm'});
-  const classModeField=label('Cách gán lớp',classMode);
+  const classModeField=label('Cách gán lớp hoặc nhóm',classMode);
   const className=input('text','Ví dụ 12A04 hoặc CL2');className.maxLength=80;
   const classField=label('Lớp hoặc nhóm',className);
   const week=input('number','Để trống nếu PDF gộp nhiều tuần');week.min=1;week.max=53;
@@ -81,7 +82,7 @@
   const uploadHint=el('p',null,'sodb-pdf-report');
   uploadHint.setAttribute('role','status');
   const uploadPreview=el('details',null,'sodb-pdf-placement');
-  const previewSummary=el('summary','Xem lớp được gán');
+  const previewSummary=el('summary','Xem lớp hoặc nhóm được gán');
   const uploadList=el('ul',null,'sodb-pdf-log');
   uploadList.style.maxHeight='14rem';
   uploadList.style.overflowY='auto';
@@ -141,15 +142,12 @@
   signFields.append(label('Cách đặt chữ ký',positionMode),label('Rộng (pt)',signWidth),label('Cao tối đa (pt)',signHeight));
   const manualFields=el('div',null,'sodb-pdf-fields');
   manualFields.append(label('Trái (mm)',left),label('Trên (mm)',top));
-  const signPng=input('checkbox'),signPngLabel=el('label',' Chỉ ảnh PNG','sodb-position-switch');
-  signPng.className='form-check-input';
-  signPngLabel.prepend(signPng);
   const imageSource=selection({windows:'Chọn trên Windows khi ký',file:'Tải ảnh từ máy',account:'Dùng ảnh đã lưu của tôi'});
   const signatureFile=input('file');signatureFile.accept='image/png,image/jpeg,.png,.jpg,.jpeg';
   const signatureField=label('Ảnh PNG/JPG tối đa 2 MiB',signatureFile);
   const imageFields=el('div',null,'sodb-pdf-fields');
   imageFields.append(label('Nguồn ảnh chữ ký',imageSource),signatureField);
-  signConfig.append(el('h3','Khung chữ ký cá nhân'),signFields,manualFields,imageFields,signPngLabel);
+  signConfig.append(el('h3','Khung chữ ký cá nhân'),signFields,manualFields,imageFields);
 
   const sealConfig=el('section',null,'sodb-position-card');
   const sealSize=dimensions((34*72/25.4).toFixed(1),30,250);
@@ -187,7 +185,7 @@
     const manual=positionMode.value==='manual';
     if(manual&&pageMode.value==='auto')throw Error('Khi nhập tọa độ, chọn số trang hoặc Chỉ trang cuối.');
     return {...options,positionMode:positionMode.value,signWidth:signWidth.value,signHeight:signHeight.value,
-      left:manual?left.value:0,top:manual?top.value:0,imageOnly:signPng.checked};
+      left:manual?left.value:0,top:manual?top.value:0,imageOnly:true};
   }
   function drawPositionSketch(){
     const sealing=signRole.value==='ADMIN';
@@ -278,7 +276,6 @@
     }
     if(!image||!image.size||image.size>2*1024*1024||!['image/png','image/jpeg'].includes(image.type))
       throw Error('Chọn ảnh PNG hoặc JPG tối đa 2 MiB. Nếu ảnh đã lưu không đọc được, hãy tải từ máy.');
-    if(signPng.checked&&image.type!=='image/png')throw Error('Chọn ảnh PNG hoặc bỏ chọn Chỉ ảnh PNG.');
     const capabilities=await (await local('capabilities',{})).json();
     if(!capabilities.signatureImage)throw Error('Cần cập nhật bộ ký Windows để dùng ảnh từ trang web.');
     if(roles().BGH!==token)throw Error('Phiên BGH đã đổi. Mở lại menu Ký số.');
@@ -455,7 +452,7 @@
     signButton.disabled=busy||!available(stage).length;
     bundleButton.disabled=busy||!available('bundle').length;
     drawPositionSketch();
-    for(const control of [pageMode,imageSource,signatureFile,positionMode,signWidth,signHeight,left,top,signPng,sealSize,offsetX,offsetY,overlap,side,sealPng])control.disabled=busy;
+    for(const control of [pageMode,imageSource,signatureFile,positionMode,signWidth,signHeight,left,top,sealSize,offsetX,offsetY,overlap,side,sealPng])control.disabled=busy;
     pageNo.disabled=busy||pageMode.value!=='explicit';
     anchorTop.disabled=anchorBottom.disabled=busy||(stage==='sign'&&positionMode.value==='manual');
     tryPosition.disabled=busy||!available(stage).length;
@@ -548,10 +545,11 @@
   }
   function log(text){const result=el('li',text);resultLog.append(result);return result;}
   let uploadBatch=[];
-  const inferClass=()=>book.value==='LOP_CHINH'&&classMode.value==='filename';
   function updateUploadBatch(){
-    const infer=inferClass(),seen=new Map();
-    classModeField.hidden=book.value!=='LOP_CHINH';
+    const infer=classMode.value==='filename',seen=new Map();
+    const isClass=book.value==='LOP_CHINH',scopeLabel=isClass?'lớp':'nhóm',sample=sampleCodes[book.value];
+    const codePattern=isClass?/^(10|11|12)A\d{2}$/:/^(?=.*[\p{L}\p{N}])[\p{L}\p{N} ._-]{1,80}$/u;
+    className.placeholder='Ví dụ '+sample;
     classField.hidden=infer;
     className.required=!infer;
     directoryField.hidden=!infer;
@@ -563,12 +561,12 @@
         ignored++;
         continue;
       }
-      const code=infer?file.name.slice(0,-4).trim().toUpperCase():className.value.trim().toLocaleUpperCase('vi');
+      const code=(infer?file.name.slice(0,-4):className.value).trim().toLocaleUpperCase('vi');
       const item={file,code,error:''};
-      if(infer&&!/^(10|11|12)A\d{2}$/.test(code))item.error='Tên PDF cần đúng mã lớp, ví dụ 10A01.pdf.';
+      if(infer&&!codePattern.test(code))item.error='Tên PDF cần đúng mã '+scopeLabel+', ví dụ '+sample+'.pdf.';
       if(!file.size||file.size>limit)item.error='PDF phải có dung lượng lớn hơn 0 và tối đa 50 MB.';
       if(infer&&seen.has(code)){
-        item.error='Trùng mã lớp trong lượt chọn.';
+        item.error='Trùng mã '+scopeLabel+' trong lượt chọn.';
         seen.get(code).error=item.error;
       }
       if(infer)seen.set(code,item);
@@ -577,12 +575,12 @@
     const invalid=uploadBatch.filter(item=>item.error).length;
     const hints=[];
     if(uploadBatch.length)hints.push(uploadBatch.length+' PDF đã chọn');
-    else if(infer)hints.push('Đặt tên PDF theo mã lớp, ví dụ 10A01.pdf.');
+    else if(infer)hints.push('Đặt tên PDF theo mã '+scopeLabel+' đã khai báo, ví dụ '+sample+'.pdf.');
     if(ignored)hints.push('Bỏ qua '+ignored+' tệp khác định dạng hoặc nằm trong thư mục con.');
     if(invalid)hints.push('Sửa '+invalid+' PDF trong danh sách trước khi lưu.');
     uploadHint.textContent=hints.join(' · ');
     uploadPreview.hidden=!uploadBatch.length;
-    uploadPreview.open=invalid>0;
+    uploadPreview.open=invalid>0||(infer&&!isClass&&uploadBatch.length>0);
     uploadList.replaceChildren(...uploadBatch.map(({file,code,error})=>
       el('li',file.name+(error?' · '+error:code?' → '+code:''))));
     submit.disabled=busy||!uploadBatch.length||invalid>0;

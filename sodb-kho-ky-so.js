@@ -118,7 +118,7 @@
   const anchorsRow=el('div',null,'sodb-pdf-fields');
   const anchorTop=input('text','Ví dụ PHÓ HIỆU TRƯỞNG');
   const anchorBottom=input('text','Nhập họ tên người ký');
-  const pageMode=selection({auto:'Tự dò mốc trong PDF',last:'Chỉ trang cuối',explicit:'Chọn số trang'});
+  const pageMode=selection({auto:'Tự dò tất cả các trang',last:'Chỉ trang cuối',explicit:'Chọn số trang'});
   const pageNo=input('number','Ví dụ 2');pageNo.min=1;
   const pageField=label('Số trang',pageNo);
   const pageHint=el('p','Tự dò tìm một vị trí khớp trên các trang của PDF.');
@@ -196,7 +196,7 @@
     pageField.hidden=pageMode.value!=='explicit';
     signatureField.hidden=imageSource.value!=='file';
     pageHint.textContent=sealing?'Dấu đặt theo vị trí chữ ký BGH trong PDF.':
-      'Mỗi PDF có một ô ký số. Chọn số trang nếu PDF có nhiều vị trí khớp.';
+      'Tự dò kiểm tra toàn bộ PDF và chọn trang cuối cùng có mốc khớp. Chọn số trang để đổi vị trí.';
     anchorTop.disabled=!sealing&&positionMode.value==='manual';
     anchorBottom.disabled=anchorTop.disabled;
     overlapLabel.firstChild.textContent='Che chữ ký '+overlap.value+'%';
@@ -489,20 +489,22 @@
       view.onclick=()=>openFile(r,false).catch(e=>report.textContent=e.message);
       download.onclick=()=>openFile(r,true).catch(e=>report.textContent=e.message);
       if(!r.delete_requested_at)cell.append(view,download);
-      if(roles().ADMIN&&r.status==='UNSIGNED'){
+      if(roles().ADMIN){
         const remove=btn(r.delete_requested_at?'Xóa lại':'Xóa PDF','btn btn-outline-danger btn-sm');
         remove.disabled=busy;
         remove.onclick=async()=>{
-          if(!confirm('Xóa PDF chưa ký '+jobLabel(r)+'? Tệp sẽ bị xóa khỏi kho.'))return;
+          const detail=r.status==='UNSIGNED'?'PDF gốc sẽ bị xóa khỏi kho.':
+            'PDF gốc và mọi phiên bản đã ký, đã đóng dấu của hồ sơ này sẽ bị xóa khỏi kho.';
+          if(!confirm('Xóa '+jobLabel(r)+' ('+states[r.status]+')?\n'+detail))return;
           const token=roles().ADMIN;
-          setBusy(true,'Đang xóa PDF chưa ký…');
+          setBusy(true,'Đang xóa PDF khỏi kho…');
           let message;
           try{
-            await rpc({op:'delete',id:r.id},'ADMIN',token);
+            await rpc({op:'delete',id:r.id,expectedStatus:r.status},'ADMIN',token);
             for(const [key,entry] of uploadIds)if(entry.id===r.id)uploadIds.delete(key);
             chosen.delete(r.id);clearPreview();
             if(page&&listRows.length===1)page--;
-            message='Đã xóa PDF chưa ký.';
+            message='Đã xóa PDF '+r.file_name+' khỏi kho.';
           }catch(e){message=e.message;}
           finally{
             await reload();
@@ -511,7 +513,7 @@
         };
         cell.append(remove);
       }
-      if(r.status!=='UNSIGNED'){
+      if(r.status!=='UNSIGNED'&&!r.delete_requested_at){
         const original=btn('PDF gốc','btn btn-link btn-sm');
         original.disabled=busy;original.onclick=()=>openFile(r,true,'original').catch(e=>report.textContent=e.message);cell.append(original);
       }
@@ -661,6 +663,12 @@
       previewUrl=URL.createObjectURL(image);
       const pageLabel=response.headers.get('X-SODB-Page');
       const caption=el('p',(stage==='seal'?'Vị trí dấu · ':'Vị trí ký · ')+jobLabel(row)+(pageLabel?' · Trang '+pageLabel:''));
+      const matchedPages=response.headers.get('X-SODB-Matched-Pages');
+      const matchCount=Number(response.headers.get('X-SODB-Match-Count'));
+      if(matchCount>1&&matchedPages){
+        const pages=matchedPages.split(',');
+        caption.append(' · Mốc khớp ở trang '+pages.join(', ')+(matchCount>pages.length?'… ('+matchCount+' trang)':''));
+      }
       const dismiss=btn('Đóng bản xem');
       dismiss.onclick=clearPreview;
       const img=el('img');img.src=previewUrl;img.alt=caption.textContent;
@@ -698,9 +706,12 @@
           const reply=await local(stage==='sign'?'open-unsigned':'open-signed',{
             pdf:await base64(blob),label:jobLabel(row),fingerprint:prepared.fingerprint,...position
           });
-          const ticket=reply.headers.get('X-SODB-Job');await reply.arrayBuffer();
+          const ticket=reply.headers.get('X-SODB-Job'),page=reply.headers.get('X-SODB-Page');
+          await reply.arrayBuffer();
           if(!ticket)throw Error('Hãy cập nhật bộ ký Windows đi kèm.');
-          tokens.push({row,line,ticket,sha:prepared.sha});line.append(' · Chờ xác nhận USB');
+          const label=jobLabel(row)+(page?' · Trang '+page:'');
+          tokens.push({row,line,ticket,sha:prepared.sha,label});
+          line.textContent=label+' · Chờ xác nhận USB';
         }catch(e){line.append(' · '+e.message);}
       }
       if(tokens.length){
@@ -708,7 +719,7 @@
         report.textContent='Xác nhận chứng thư và nhập PIN trên cửa sổ Windows.';
         const status=await (await local('batch',{stage,tickets:tokens.map(x=>x.ticket),signatureImage})).json();
         for(const item of tokens){
-          const {row,line,ticket,sha}=item;
+          const {row,line,ticket,sha,label}=item;
           const result=status.find(x=>x.ticket===ticket);
           if(!result||result.error){line.append(' · '+(result?.error||'Chưa có kết quả'));await release(ticket);continue;}
           let blob;
@@ -717,13 +728,13 @@
             if(blob.size>limit)throw Error('PDF sau ký vượt 50 MB.');
             const done=await transferPdf(blob,{op:stage,id:row.id,sha},role,token,pct=>report.textContent='Đang lưu PDF đã ký · '+pct+'%');
             chosen.delete(row.id);
-            line.textContent=jobLabel(row)+' · Đã lưu Supabase';
+            line.textContent=label+' · Đã lưu Supabase';
             await release(ticket);
             return done.row;
           };
           try{await persist();saved++;}
           catch(err){
-            line.textContent=jobLabel(row)+' · Đã ký trên máy, chưa lưu: '+err.message;
+            line.textContent=label+' · Đã ký trên máy, chưa lưu: '+err.message;
             const retry=btn('Lưu lại'),download=btn('Tải PDF đã ký về máy');
             retry.onclick=async()=>{
               retry.disabled=true;

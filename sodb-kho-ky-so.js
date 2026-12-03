@@ -118,14 +118,14 @@
   const anchorsRow=el('div',null,'sodb-pdf-fields');
   const anchorTop=input('text','Ví dụ PHÓ HIỆU TRƯỞNG');
   const anchorBottom=input('text','Nhập họ tên người ký');
-  const pageNo=input('number','Tự tìm');pageNo.min=1;
+  const pageMode=selection({auto:'Tự dò mốc trong PDF',last:'Chỉ trang cuối',explicit:'Chọn số trang'});
+  const pageNo=input('number','Ví dụ 2');pageNo.min=1;
+  const pageField=label('Số trang',pageNo);
+  const pageHint=el('p','Tự dò tìm một vị trí khớp trên các trang của PDF.');
   anchorTop.maxLength=anchorBottom.maxLength=150;
-  const lastPage=input('checkbox');
-  const onlyLast=el('label',' Chỉ trang cuối','sodb-position-switch');
-  onlyLast.prepend(lastPage);
-  lastPage.onchange=()=>{if(lastPage.checked)pageNo.value='';pageNo.disabled=lastPage.checked;};
-  anchorsRow.append(label('Mốc trên · Chức danh',anchorTop),label('Mốc dưới · Họ tên',anchorBottom),label('Trang',pageNo));
-  anchors.append(el('h3','Mốc nhận diện trên PDF'),anchorsRow,onlyLast);
+  anchorsRow.append(label('Mốc trên · Chức danh',anchorTop),label('Mốc dưới · Họ tên',anchorBottom),
+    label('Phạm vi tìm vị trí',pageMode),pageField);
+  anchors.append(el('h3','Mốc nhận diện trên PDF'),anchorsRow,pageHint);
 
   const dimensions=(value,min,max)=>{
     const control=input('number');
@@ -142,8 +142,14 @@
   const manualFields=el('div',null,'sodb-pdf-fields');
   manualFields.append(label('Trái (mm)',left),label('Trên (mm)',top));
   const signPng=input('checkbox'),signPngLabel=el('label',' Chỉ ảnh PNG','sodb-position-switch');
+  signPng.className='form-check-input';
   signPngLabel.prepend(signPng);
-  signConfig.append(el('h3','Khung chữ ký cá nhân'),signFields,manualFields,signPngLabel);
+  const imageSource=selection({windows:'Chọn trên Windows khi ký',file:'Tải ảnh từ máy',account:'Dùng ảnh đã lưu của tôi'});
+  const signatureFile=input('file');signatureFile.accept='image/png,image/jpeg,.png,.jpg,.jpeg';
+  const signatureField=label('Ảnh PNG/JPG tối đa 2 MiB',signatureFile);
+  const imageFields=el('div',null,'sodb-pdf-fields');
+  imageFields.append(label('Nguồn ảnh chữ ký',imageSource),signatureField);
+  signConfig.append(el('h3','Khung chữ ký cá nhân'),signFields,manualFields,imageFields,signPngLabel);
 
   const sealConfig=el('section',null,'sodb-position-card');
   const sealSize=dimensions((34*72/25.4).toFixed(1),30,250);
@@ -155,6 +161,7 @@
   sealFields.append(label('Cỡ dấu (pt)',sealSize),label('Dịch X (pt)',offsetX),
     label('Dịch Y (pt)',offsetY),label('Bên đặt dấu',side));
   const sealPng=input('checkbox'),sealPngLabel=el('label',' Dấu chỉ hiện ảnh PNG','sodb-position-switch');
+  sealPng.className='form-check-input';
   sealPng.checked=true;sealPngLabel.prepend(sealPng);
   sealConfig.append(el('h3','Con dấu cơ quan'),overlapLabel,sealFields,sealPngLabel);
 
@@ -169,12 +176,16 @@
   config.append(anchors,signConfig,sealConfig);layout.append(config,simulation);
   placement.append(layout);
   function positionOptions(stage){
-    const options={page:pageNo.value,lastPage:lastPage.checked,anchorTop:anchorTop.value.trim(),anchorBottom:anchorBottom.value.trim()};
+    if(pageMode.value==='explicit'&&(!Number.isInteger(Number(pageNo.value))||Number(pageNo.value)<1))
+      throw Error('Nhập số trang cần xử lý, bắt đầu từ 1.');
+    const options={page:pageMode.value==='explicit'?pageNo.value:'',lastPage:pageMode.value==='last',
+      anchorTop:anchorTop.value.trim(),anchorBottom:anchorBottom.value.trim()};
     if(stage==='seal')return {...options,sealSize:sealSize.value,overlap:overlap.value,
       offsetX:offsetX.value,offsetY:offsetY.value,side:side.value,imageOnly:sealPng.checked};
     if(positionMode.value==='manual'&&(left.value===''||top.value===''))
       throw Error('Nhập cả Trái và Trên khi chọn tọa độ thủ công.');
     const manual=positionMode.value==='manual';
+    if(manual&&pageMode.value==='auto')throw Error('Khi nhập tọa độ, chọn số trang hoặc Chỉ trang cuối.');
     return {...options,positionMode:positionMode.value,signWidth:signWidth.value,signHeight:signHeight.value,
       left:manual?left.value:0,top:manual?top.value:0,imageOnly:signPng.checked};
   }
@@ -182,6 +193,10 @@
     const sealing=signRole.value==='ADMIN';
     signConfig.hidden=sealing;sealConfig.hidden=!sealing;
     manualFields.hidden=positionMode.value!=='manual';
+    pageField.hidden=pageMode.value!=='explicit';
+    signatureField.hidden=imageSource.value!=='file';
+    pageHint.textContent=sealing?'Dấu đặt theo vị trí chữ ký BGH trong PDF.':
+      'Mỗi PDF có một ô ký số. Chọn số trang nếu PDF có nhiều vị trí khớp.';
     anchorTop.disabled=!sealing&&positionMode.value==='manual';
     anchorBottom.disabled=anchorTop.disabled;
     overlapLabel.firstChild.textContent='Che chữ ký '+overlap.value+'%';
@@ -198,7 +213,7 @@
     circle.style.transform='translate('+Math.max(-100,Math.min(100-size,origin+dx))+'px,'+(-size/2+dy)+'px)';
     positionCaption.textContent=sealing?'Khung đỏ là vị trí dấu dự kiến.':'Khung xanh là vị trí ký dự kiến.';
   }
-  for(const control of [positionMode,signWidth,signHeight,sealSize,overlap,offsetX,offsetY,side])
+  for(const control of [pageMode,imageSource,positionMode,signWidth,signHeight,sealSize,overlap,offsetX,offsetY,side])
     control.addEventListener('input',drawPositionSketch);
   signing.append(placement);
   frame.append(signing);
@@ -245,9 +260,30 @@
   const base64=(blob)=>new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve(String(reader.result).split(',')[1]);
-    reader.onerror=()=>reject(Error('Không đọc được PDF.'));
+    reader.onerror=()=>reject(Error('Không đọc được tệp.'));
     reader.readAsDataURL(blob);
   });
+  async function webSignatureImage(stage,token){
+    if(stage!=='sign'||imageSource.value==='windows')return '';
+    let image=signatureFile.files[0];
+    if(imageSource.value==='account'){
+      const result=await rpc({op:'signature_image'},'BGH',token);
+      if(!result.url)throw Error('Tài khoản BGH chưa lưu ảnh chữ ký. Chọn Tải ảnh từ máy hoặc lưu ảnh ở mục Duyệt tuần BGH.');
+      if(!/^(https:\/\/|data:image\/(?:png|jpeg);base64,)/i.test(result.url))throw Error('Địa chỉ ảnh đã lưu không hợp lệ.');
+      try{
+        const response=await fetch(result.url,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+        if(!response.ok)throw Error();
+        image=await response.blob();
+      }catch{throw Error('Không tải được ảnh đã lưu. Vui lòng chọn Tải ảnh từ máy.');}
+    }
+    if(!image||!image.size||image.size>2*1024*1024||!['image/png','image/jpeg'].includes(image.type))
+      throw Error('Chọn ảnh PNG hoặc JPG tối đa 2 MiB. Nếu ảnh đã lưu không đọc được, hãy tải từ máy.');
+    if(signPng.checked&&image.type!=='image/png')throw Error('Chọn ảnh PNG hoặc bỏ chọn Chỉ ảnh PNG.');
+    const capabilities=await (await local('capabilities',{})).json();
+    if(!capabilities.signatureImage)throw Error('Cần cập nhật bộ ký Windows để dùng ảnh từ trang web.');
+    if(roles().BGH!==token)throw Error('Phiên BGH đã đổi. Mở lại menu Ký số.');
+    return base64(image);
+  }
   async function getPdf(url){
     const response=await fetch(url,{cache:'no-store'});
     if(!response.ok)throw Error('Không tải được PDF từ kho.');
@@ -419,8 +455,8 @@
     signButton.disabled=busy||!available(stage).length;
     bundleButton.disabled=busy||!available('bundle').length;
     drawPositionSketch();
-    for(const control of [lastPage,positionMode,signWidth,signHeight,left,top,signPng,sealSize,offsetX,offsetY,overlap,side,sealPng])control.disabled=busy;
-    pageNo.disabled=busy||lastPage.checked;
+    for(const control of [pageMode,imageSource,signatureFile,positionMode,signWidth,signHeight,left,top,signPng,sealSize,offsetX,offsetY,overlap,side,sealPng])control.disabled=busy;
+    pageNo.disabled=busy||pageMode.value!=='explicit';
     anchorTop.disabled=anchorBottom.disabled=busy||(stage==='sign'&&positionMode.value==='manual');
     tryPosition.disabled=busy||!available(stage).length;
     usbManager.hidden=!roles().ADMIN;enrollButton.disabled=busy;usbRefresh.disabled=busy;
@@ -614,14 +650,17 @@
     setBusy(true,'Đang dựng bản xem thử…');
     try{
       const options=positionOptions(stage);
+      const signatureImage=await webSignatureImage(stage,token);
       const file=await rpc({op:'file',id:row.id,version:stage==='seal'?'signed':'original'},role,token);
       const pdf=await getPdf(file.url);
       if(await digest(pdf)!==file.sha)throw Error('PDF sai mã kiểm tra.');
-      const image=await (await local('position-preview',{pdf:await base64(pdf),stage,...options})).blob();
+      const response=await local('position-preview',{pdf:await base64(pdf),stage,...options,signatureImage});
+      const image=await response.blob();
       if(image.type!=='image/png')throw Error('Hãy cập nhật bộ ký Windows để xem thử.');
       clearPreview();
       previewUrl=URL.createObjectURL(image);
-      const caption=el('p',(stage==='seal'?'Vị trí dấu · ':'Vị trí ký · ')+jobLabel(row));
+      const pageLabel=response.headers.get('X-SODB-Page');
+      const caption=el('p',(stage==='seal'?'Vị trí dấu · ':'Vị trí ký · ')+jobLabel(row)+(pageLabel?' · Trang '+pageLabel:''));
       const dismiss=btn('Đóng bản xem');
       dismiss.onclick=clearPreview;
       const img=el('img');img.src=previewUrl;img.alt=caption.textContent;
@@ -649,6 +688,7 @@
         else await enrollUsb(role,token);
         return;
       }
+      const signatureImage=await webSignatureImage(stage,token);
       for(const row of rows){
         const line=log(jobLabel(row));
         try{
@@ -666,7 +706,7 @@
       if(tokens.length){
         if(roles()[role]!==token)throw Error('Phiên ký số đã đổi.');
         report.textContent='Xác nhận chứng thư và nhập PIN trên cửa sổ Windows.';
-        const status=await (await local('batch',{stage,tickets:tokens.map(x=>x.ticket)})).json();
+        const status=await (await local('batch',{stage,tickets:tokens.map(x=>x.ticket),signatureImage})).json();
         for(const item of tokens){
           const {row,line,ticket,sha}=item;
           const result=status.find(x=>x.ticket===ticket);
@@ -726,8 +766,15 @@
   };
 
   const mobileMenu=document.getElementById('mobileMoreMenuV54');
+  let imageOwner='';
   function sync(){
     const login=roles();
+    if(imageOwner!==login.BGH){
+      imageOwner=login.BGH;
+      imageSource.value='windows';signatureFile.value='';
+      signatureField.hidden=true;
+      clearPreview();
+    }
     navItem.classList.toggle('d-none',!login.ADMIN&&!login.BGH);
     if(mobileMenu){
       const mobile=mobileMenu.querySelector('[data-sodb-pdf-mobile]');

@@ -41,3 +41,10 @@
 .sodb-position-circle{border:2px solid #c8253b;border-radius:50%;background:#f8bdc56e}
 .sodb-pdf-preview img{display:block;max-width:100%;margin:auto}
 @media(max-width:760px){.sodb-position-layout{grid-template-columns:1fr}}
+
+.sodb-position-page{position:relative;width:100%}
+.sodb-pdf-preview .sodb-position-page img{display:block;width:100%;height:auto;max-height:none;user-select:none}
+.sodb-position-handle{position:absolute;z-index:1;display:grid;place-items:center;padding:0;border:2px dashed #1467c3;background:#1d74d336;color:#103a69;font-size:clamp(.65rem,1vw,.9rem);font-weight:700;line-height:1;cursor:grab;touch-action:none;user-select:none}
+.sodb-position-handle.is-seal{border-color:#ad2236;border-radius:50%;background:#ce3a4c33;color:#78172a}
+.sodb-position-handle:active{cursor:grabbing}
+.sodb-position-handle:focus-visible{outline:2px solid #172c47;outline-offset:2px}

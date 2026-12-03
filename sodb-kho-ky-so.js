@@ -489,9 +489,12 @@
     try{
       const usb=await rpc({op:'usb_status'},role,token);
       if(tab!=='signing'||signRole.value!==role||roles()[role]!==token)return;
+      const name=role==='ADMIN'?'USB trường':'USB cá nhân BGH';
       usbStatus.textContent=usb.ready
-        ? 'USB đã sẵn sàng'+(usb.binding?.subject?' · '+usb.binding.subject:'')
-        : (usb.pending?'USB đang chờ Quản trị duyệt.':'Chưa có USB được duyệt.');
+        ? name+' đã duyệt · Chỉ cần nhập PIN'+(usb.binding?.subject?' · '+usb.binding.subject:'')
+        : usb.conflict?name+': chứng thư trong yêu cầu đang dùng cho vai trò khác. Cắm đúng USB cho tác vụ này.'
+        : usb.pending?name+' đang chờ Quản trị duyệt.'
+        : name+' chưa được duyệt hoặc đã ngừng sử dụng.';
       enrollButton.textContent=usb.ready?'Đăng ký USB khác':'Đăng ký USB';
     }catch(e){usbStatus.textContent=e.message;}
   }
@@ -519,7 +522,11 @@
       usbRequests.replaceChildren();
       for(const item of data.requests){
         const who=item.scope==='SCHOOL'?'USB trường':item.requested_name+' ('+item.requested_by+')';
-        const row=el('li',who+' · '+item.subject+' · SHA-256 '+item.fingerprint);
+        const row=el('li',(item.scope==='SCHOOL'?'':'USB cá nhân BGH · ')+who+' · '+item.subject+' · SHA-256 '+item.fingerprint);
+        if(item.blocked){
+          row.append(' · Chứng thư đang dùng cho vai trò khác. Cần đăng ký đúng USB.');
+          usbRequests.append(row);continue;
+        }
         const approve=btn('Duyệt USB');
         approve.onclick=async()=>{
           if(!confirm('Đã đối chiếu chứng thư với USB của '+who+'?'))return;
@@ -871,8 +878,9 @@
     try{
       const usb=await rpc({op:'usb_status'},role,token);
       if(!usb.ready){
-        if(usb.pending)report.textContent='USB đang chờ Quản trị duyệt.';
-        else await enrollUsb(role,token);
+        if(usb.conflict)report.textContent='USB trong yêu cầu đang dùng cho vai trò khác. Cắm đúng USB rồi bấm Đăng ký USB.';
+        else if(usb.pending)report.textContent='USB đang chờ Quản trị duyệt lần đầu.';
+        else report.textContent='USB của tác vụ này chưa được duyệt. Bấm Đăng ký USB để đăng ký lần đầu.';
         return;
       }
       await requireSealEachPage(position);

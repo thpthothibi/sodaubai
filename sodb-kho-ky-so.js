@@ -67,9 +67,13 @@
   const weekFilter=input('number','Tất cả');weekFilter.min=1;weekFilter.max=53;
   const refresh=btn('Tải lại');
   const openPortfolio=btn('Mở bản ráp đã lưu');
+  const zipButton=btn('Tải tất cả bản ráp (ZIP)');
+  const zipScope=selection({current:'Loại sổ đang chọn',all:'Cả ba loại sổ'});
+  const zipScopeField=label('Phạm vi ZIP',zipScope);
+  zipScopeField.hidden=zipButton.hidden=true;
   const weekFilterField=label('Lọc tuần',weekFilter),folderField=label('Trạng thái',folder);
   filters.append(label('Năm học',year),label('Loại sổ',book),label('Học kỳ',term),
-    label('Lọc lớp / nhóm',classFilter),weekFilterField,folderField,refresh,openPortfolio);
+    label('Lọc lớp / nhóm',classFilter),weekFilterField,folderField,refresh,openPortfolio,zipScopeField,zipButton);
   frame.append(header,switches,filters);
 
   const upload=el('form',null,'sodb-pdf-panel');
@@ -175,8 +179,9 @@
   const circle=el('div',null,'sodb-position-circle');
   sketch.append(el('span','CHỨC DANH'),outline,circle,el('span','HỌ VÀ TÊN'));
   const tryPosition=btn('Xem thử trên PDF','btn btn-primary btn-sm');
+  const savePosition=btn('Lưu cấu hình vị trí');
   const positionCaption=el('p','Chọn PDF cần xử lý rồi xem thử.');
-  simulation.append(el('h3','Mô phỏng vị trí'),sketch,positionCaption,tryPosition);
+  simulation.append(el('h3','Mô phỏng vị trí'),sketch,positionCaption,tryPosition,savePosition);
   config.append(anchors,signConfig,sealConfig);layout.append(config,simulation);
   placement.append(layout);
   function positionOptions(stage){
@@ -203,14 +208,14 @@
   function drawPositionSketch(){
     const sealing=signRole.value==='ADMIN';
     autoPageOption.textContent=sealing?'Theo ô ký BGH':'Hiện ảnh ở mọi trang có mốc';
-    individualOption.textContent=sealing?'Đóng dấu số ở các trang có mốc':'Ký số xác nhận từng trang';
+    individualOption.textContent=sealing?'Đóng dấu số ở các trang có mốc':'Ký số từng trang có mốc';
     signConfig.hidden=sealing;sealConfig.hidden=!sealing;
     manualFields.hidden=positionMode.value!=='manual';
     pageField.hidden=pageMode.value!=='explicit';
     signatureField.hidden=imageSource.value!=='file';
     pageHint.textContent=sealing?(pageMode.value==='individual'?
       'Chỉ đóng dấu giữa chức danh và họ tên. Trang thiếu một trong hai mốc được bỏ qua.':'Dấu đặt theo vị trí chữ ký BGH trong PDF.'):
-      pageMode.value==='individual'?'Mỗi trang có một ô ký số. Trang thiếu mốc dùng góc trống. Xem thử ưu tiên trang đặt ô ở góc.':
+      pageMode.value==='individual'?'Chỉ đặt ô ký số dưới chức danh trên trang khớp cả hai mốc. Trang thiếu mốc được bỏ qua.':
       'Tự dò đặt ảnh dưới chức vụ ở mọi trang có đúng một cặp mốc. Một chữ ký số xác thực toàn bộ PDF.';
     anchorTop.disabled=!sealing&&positionMode.value==='manual';
     anchorBottom.disabled=anchorTop.disabled;
@@ -254,6 +259,34 @@
     return {ADMIN:sessions?.ADMIN?.sessionToken||'',BGH:sessions?.BGH?.sessionToken||''};
   };
   let tab='library',page=0,busy=false,queryVersion=0,infoToken='',listRows=[],hasNext=false,previewUrl='';
+  let profileAccount='',profileKey='';
+  const positionFields={anchorTop,anchorBottom,pageMode,pageNo,positionMode,signWidth,signHeight,left,top,
+    sealSize,offsetX,offsetY,overlap,side,sealPng};
+  const initialPosition=Object.fromEntries(Object.entries(positionFields).map(([key,field])=>[key,
+    field.type==='checkbox'?field.checked:field.value]));
+  function restorePosition(){
+    const key=profileAccount?'sodb.position.v1.'+profileAccount+'.'+signRole.value:'';
+    if(key===profileKey)return;
+    profileKey=key;
+    let saved={};
+    try{if(key)saved=JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{}
+    for(const [name,field] of Object.entries(positionFields)){
+      const value=saved[name]??initialPosition[name];
+      if(field.type==='checkbox')field.checked=value===true;
+      else field.value=value;
+    }
+    drawPositionSketch();
+  }
+  savePosition.onclick=()=>{
+    restorePosition();
+    if(!profileKey){report.textContent='Mở lại menu Ký số để nhận diện tài khoản.';return;}
+    try{
+      positionOptions(signRole.value==='ADMIN'?'seal':'sign');
+      localStorage.setItem(profileKey,JSON.stringify(Object.fromEntries(Object.entries(positionFields)
+        .map(([name,field])=>[name,field.type==='checkbox'?field.checked:field.value]))));
+      report.textContent='Đã lưu cấu hình vị trí trên trình duyệt này.';
+    }catch(err){report.textContent=err.message;}
+  };
   const chosen=new Map(),uploadIds=new Map();
   const activeRole=()=>tab==='signing'?signRole.value:(roles().ADMIN?'ADMIN':'BGH');
   async function rpc(payload,role=activeRole(),expectedToken=roles()[role]){
@@ -289,7 +322,7 @@
       if(supported.signatureImage)features.push('dùng ảnh chữ ký từ web');
       if(supported.weeklyPortfolio)features.push('ráp PDF theo tuần');
       if(supported.allPageImages)features.push('hiện ảnh ký ở nhiều trang');
-      if(supported.signEachPage)features.push('ký số xác nhận từng trang');
+      if(supported.signMatchedPages)features.push('ký số từng trang có mốc');
       if(supported.sealMatchedPages)features.push('đóng dấu số ở các trang có mốc');
       if(!features.length)throw Error('Đã kết nối, nhưng bộ ký đang chạy cần cập nhật.');
       report.textContent='Đã kết nối bộ ký Windows. Hỗ trợ '+features.join(' và ')+'.';
@@ -308,7 +341,7 @@
     if(useWebImage||allMatches||signEachPage){
       const capabilities=await (await local('capabilities',{})).json();
       if(allMatches&&!capabilities.allPageImages)throw Error('Cần cập nhật bộ ký Windows để hiện ảnh ký ở nhiều trang.');
-      if(signEachPage&&!capabilities.signEachPage)throw Error('Cần cập nhật bộ ký Windows để ký số xác nhận từng trang.');
+      if(signEachPage&&!capabilities.signMatchedPages)throw Error('Cần cập nhật bộ ký Windows để bỏ qua trang thiếu mốc khi ký.');
       if(useWebImage&&!capabilities.signatureImage)throw Error('Cần cập nhật bộ ký Windows để dùng ảnh từ trang web.');
     }
     if(!useWebImage)return '';
@@ -430,6 +463,25 @@
     const code=scope.className.replace(/[^\p{L}\p{N}_-]+/gu,'_');
     return 'So_dau_bai_'+code+'_'+scope.year+'_'+scope.term+'_ban_rap.pdf';
   }
+  function resetSignedButton(file){
+    const reset=btn('Hủy bản ký','btn btn-outline-danger btn-sm');
+    reset.disabled=busy;
+    reset.onclick=async()=>{
+      if(busy||!confirm('Đưa '+file.file_name+' về Chưa ký để ký lại? Bản ráp đã lưu vẫn cần xóa hoặc ráp lại riêng.'))return;
+      const token=roles().ADMIN;
+      setBusy(true,'Đang đưa hồ sơ về Chưa ký…');
+      try{
+        await rpc({op:'reset_signed',id:file.id,expectedStatus:file.status,
+          expectedSignedAt:file.signed_at,expectedSealedAt:file.sealed_at},'ADMIN',token);
+        chosen.delete(file.id);
+        clearPreview();
+        await reload();
+        report.textContent='Đã chuyển '+file.file_name+' về Chưa ký. Có thể ký lại từ PDF gốc.';
+      }catch(e){report.textContent=e.message;}
+      finally{setBusy(false);}
+    };
+    return reset;
+  }
   async function refreshUsb(){
     if(tab!=='signing')return;
     const role=signRole.value,token=roles()[role];
@@ -521,7 +573,8 @@
     previous.disabled=busy||page===0;next.disabled=busy||!hasNext;
     selectedCount.textContent=tab==='archive'?'':('Đã chọn '+chosen.size+' tệp');
     pageText.textContent='Trang '+(page+1);
-    for(const ctrl of [year,book,term,folder,classFilter,weekFilter,refresh,openPortfolio,libraryTab,signTab,archiveTab,signRole,classMode,className,week,papers,directory,toggle,cleanStage])ctrl.disabled=busy;
+    for(const ctrl of [year,book,term,folder,classFilter,weekFilter,refresh,openPortfolio,zipScope,zipButton,savePosition,
+      libraryTab,signTab,archiveTab,signRole,classMode,className,week,papers,directory,toggle,cleanStage])ctrl.disabled=busy;
     submit.disabled=busy||!uploadBatch.length||uploadBatch.some(item=>item.error);
     const selectable=listRows.filter(r=>!r.delete_requested_at);
     toggle.checked=selectable.length>0&&selectable.every(r=>chosen.has(r.id));
@@ -556,6 +609,23 @@
         };
         view.onclick=()=>open(false);download.onclick=()=>open(true);
         actionsCell.append(view,download);
+        if(!isPortfolio&&roles().ADMIN)actionsCell.append(resetSignedButton(file));
+        if(isPortfolio&&roles().ADMIN){
+          const remove=btn('Xóa bản ráp','btn btn-outline-danger btn-sm');
+          remove.disabled=busy;
+          remove.onclick=async()=>{
+            if(busy||!confirm('Xóa bản ráp '+item.className+' · '+terms[item.term]+'? Các PDF nguồn vẫn còn trong kho.'))return;
+            const {year,book,term,className}=item,token=roles().ADMIN;
+            setBusy(true,'Đang xóa bản ráp…');
+            try{
+              await rpc({op:'portfolio_delete',year,book,term,className},'ADMIN',token);
+              clearPreview();await reload();
+              report.textContent='Đã xóa bản ráp '+className+'.';
+            }catch(e){report.textContent=e.message;}
+            finally{setBusy(false);}
+          };
+          actionsCell.append(remove);
+        }
         if(!isPortfolio&&item.count>1){
           const more=btn('Mở kho PDF ('+item.count+' tệp đã ký)','btn btn-link btn-sm');more.disabled=busy;
           more.onclick=()=>{
@@ -610,6 +680,7 @@
       if(r.status!=='UNSIGNED'&&!r.delete_requested_at){
         const original=btn('PDF gốc','btn btn-link btn-sm');
         original.disabled=busy;original.onclick=()=>openFile(r,true,'original').catch(e=>report.textContent=e.message);cell.append(original);
+        if(roles().ADMIN)cell.append(resetSignedButton(r));
       }
     }
     if(!listRows.length){const cell=content.insertRow().insertCell();cell.colSpan=7;cell.textContent='Chưa có PDF trong bộ lọc này.';}
@@ -640,6 +711,8 @@
     signing.hidden=tab!=='signing';
     head.hidden=tab==='archive';archiveHead.hidden=tab!=='archive';
     weekFilterField.hidden=folderField.hidden=openPortfolio.hidden=tab==='archive';
+    zipScopeField.hidden=zipButton.hidden=tab!=='archive';
+    if(tab==='signing')restorePosition();
     listRows=[];hasNext=false;resultLog.replaceChildren();render();
     usbStatus.textContent='';
     filterReset();
@@ -704,7 +777,7 @@
   previous.onclick=()=>{--page;reload();};next.onclick=()=>{++page;reload();};refresh.onclick=reload;
   toggle.onchange=()=>{for(const row of listRows){if(toggle.checked&&!row.delete_requested_at)chosen.set(row.id,row);else chosen.delete(row.id);}render();};
   libraryTab.onclick=()=>changeTab('library');signTab.onclick=()=>changeTab('signing');
-  archiveTab.onclick=()=>changeTab('archive');signRole.onchange=()=>{filterReset();refreshUsb();};
+  archiveTab.onclick=()=>changeTab('archive');signRole.onchange=()=>{restorePosition();filterReset();refreshUsb();};
   submit.onclick=()=>{if(!busy&&!roles().ADMIN)report.textContent='Tài khoản quản trị mới được tải PDF.';};
   cleanStage.onclick=async()=>{
     if(busy||!roles().ADMIN||!confirm('Dọn các PDF tạm đã quá 24 giờ?'))return;
@@ -880,6 +953,45 @@
     finally{setBusy(false);}
   };
 
+  zipButton.onclick=async()=>{
+    if(busy||tab!=='archive')return;
+    const role=activeRole(),token=roles()[role];
+    const scope={year:year.value.trim(),term:term.value,classFilter:classFilter.value.trim()};
+    const books=zipScope.value==='all'?Object.keys(types):[book.value];
+    const zipLimit=512*1024*1024;
+    const tooLarge='Các bản ráp vượt 512 MiB. Chọn một loại sổ hoặc lọc theo lớp/nhóm rồi tải lại.';
+    setBusy(true,'Đang lấy danh sách bản ráp…');
+    try{
+      const files=[];
+      for(const bookType of books){
+        const reply=await rpc({op:'portfolio_zip_list',...scope,book:bookType},role,token);
+        for(const file of reply.files)files.push({...file,book:bookType});
+      }
+      if(!files.length)throw Error('Chưa có bản ráp trong phạm vi đã chọn.');
+      if(files.reduce((total,file)=>total+(file.size||0),0)>zipLimit)throw Error(tooLarge);
+      const Zip=await ensureJsZipV656();
+      const zip=new Zip(),paths=new Set();
+      let size=0;
+      for(const [index,file] of files.entries()){
+        const name=file.className?portfolioName({...scope,className:file.className}):'Ban_rap_'+file.name;
+        let path=file.book+'/'+name;
+        if(paths.has(path))path=file.book+'/'+file.name.slice(0,12)+'_'+name;
+        report.textContent='Đang tải '+(index+1)+'/'+files.length+' bản ráp · '+(file.className||name);
+        const signed=await rpc({op:'portfolio_zip_file',...scope,book:file.book,name:file.name},role,token);
+        const pdf=await getPdf(signed.url);
+        size+=pdf.size;
+        if(size>zipLimit)throw Error(tooLarge);
+        paths.add(path);
+        zip.file(path,pdf,{compression:'STORE'});
+      }
+      report.textContent='Đang tạo ZIP…';
+      const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+      saveLocal(blob,'SDB_Ban_Rap_'+scope.year+'_'+scope.term+'.zip');
+      report.textContent='Đã tạo ZIP gồm '+files.length+' bản ráp.';
+    }catch(err){report.textContent=err.message;}
+    finally{setBusy(false);}
+  };
+
   bundleButton.onclick=async()=>{
     const rows=available('bundle'),role=activeRole(),token=roles()[role];
     if(busy||!rows.length)return;
@@ -962,6 +1074,7 @@
       }else if(!login.ADMIN&&!login.BGH)mobile?.remove();
     }
     if(!login.ADMIN&&!login.BGH){
+      profileAccount='';restorePosition();
       usbStatus.textContent='';usbRequests.replaceChildren();usbManager.open=false;
       if(infoToken){++queryVersion;infoToken='';clearPreview();chosen.clear();uploadIds.clear();transfers.clear();listRows=[];resultLog.replaceChildren();clearUploadSelection();render();}
       return;
@@ -978,7 +1091,7 @@
         const info=await rpc({op:'info'},role);
         if(roles()[role]!==token)return;
         if(infoToken){uploadIds.clear();clearUploadSelection();resultLog.replaceChildren();}
-        infoToken=token;year.value=info.year;term.value='HK1';changeTab('library');
+        infoToken=token;profileAccount=info.account||'';year.value=info.year;term.value='HK1';changeTab('library');
       }else reload();
     }catch(e){report.textContent=e.message;}
   });

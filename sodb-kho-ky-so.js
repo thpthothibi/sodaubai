@@ -757,18 +757,34 @@
     const rows=available('bundle'),role=activeRole(),token=roles()[role];
     if(busy||!rows.length)return;
     if(rows.length>53){report.textContent='Mỗi bản ráp tối đa 53 PDF.';return;}
+    const first=rows[0];
+    if(rows.some(row=>row.class_name!==first.class_name||row.book_type!==first.book_type||row.school_year!==first.school_year)){
+      report.textContent='Chỉ chọn các PDF cùng lớp hoặc nhóm, loại sổ và năm học cho một bản ráp.';
+      return;
+    }
     let ticket;
     setBusy(true,'Đang ráp bản đọc và đính kèm PDF đã ký…');
     try{
+      let capabilities;
+      try{capabilities=await (await local('capabilities',{})).json();}
+      catch{throw Error('Mở bộ ký Windows phiên bản mới để ráp theo tuần và giữ ảnh chữ ký.');}
+      if(!capabilities.weeklyPortfolio)throw Error('Hãy cập nhật bộ ký Windows để ráp theo tuần và giữ ảnh chữ ký.');
       ({ticket}=await (await local('portfolio',{op:'start'})).json());
-      for(const row of rows){
-        const file=await rpc({op:'file',id:row.id},role,token);
-        const blob=await getPdf(file.url);
-        if(await digest(blob)!==file.sha)throw Error('PDF sai mã kiểm tra.');
-        await local('portfolio',{op:'add',ticket,name:row.file_name,pdf:await base64(blob)});
+      for(const [index,row] of rows.entries()){
+        report.textContent='Đang kiểm tra '+(index+1)+'/'+rows.length+' · '+row.file_name;
+        try{
+          const file=await rpc({op:'file',id:row.id},role,token);
+          const blob=await getPdf(file.url);
+          if(await digest(blob)!==file.sha)throw Error('PDF sai mã kiểm tra.');
+          await local('portfolio',{op:'add',ticket,name:row.file_name,pdf:await base64(blob),
+            sha:file.sha,week:row.week,term:row.term,createdAt:row.created_at});
+        }catch(err){throw Error(row.file_name+' · '+err.message);}
       }
-      const blob=await (await local('portfolio',{op:'finish',ticket})).blob();
-      saveLocal(blob,'So_dau_bai_'+year.value+'_'+term.value+'_ban_doc_rap.pdf');
+      const period=new Set(rows.map(row=>row.term)).size===1?first.term:'CA_NAM';
+      const subject=types[first.book_type]+' · '+first.class_name+' · '+first.school_year+' · '+terms[period];
+      const blob=await (await local('portfolio',{op:'finish',ticket,subject})).blob();
+      const classLabel=first.class_name.replace(/[^\p{L}\p{N}_-]+/gu,'_');
+      saveLocal(blob,'So_dau_bai_'+classLabel+'_'+first.school_year+'_'+period+'_ban_rap.pdf');
       report.textContent='Đã ráp '+rows.length+' tệp. Mở mục Tệp đính kèm trong PDF để kiểm tra chữ ký của từng bản gốc.';
     }catch(e){if(ticket)await local('portfolio',{op:'release',ticket}).catch(()=>{});report.textContent=e.message;}
     finally{setBusy(false);}

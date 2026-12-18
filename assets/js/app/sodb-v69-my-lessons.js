@@ -1,3 +1,4 @@
+let myWeekendV1;
 /* V70.4.6.49.6.3.21: giữ lớp đang chọn; bỏ race mở tiết và response tuần cũ. */
 (() => {
   'use strict';
@@ -114,8 +115,8 @@
     renderMetrics(list);
     const week=Number($('myLessonsWeekV70468')?.value||loadedWeek||currentWeek()),start=parseIso(loadedFrom)||weekStart(week);
     const allDays=Array.from({length:7},(_,i)=>addDays(start,i));
-    const sundayIso=isoDate(allDays[6]),showSunday=list.some(r=>String(r.ngay||'')===sundayIso);
-    const moved=sodbWeek13MovedV1(start),hasSaturday=rows.some(r=>String(r.ngay||'')===isoDate(allDays[5]));
+    const sundayIso=isoDate(allDays[6]),showSunday=myWeekendV1==="BOTH"||rows.some(r=>String(r.ngay||'')===sundayIso);
+    const moved=sodbWeek13MovedV1(start,myWeekendV1),hasSaturday=rows.some(r=>String(r.ngay||'')===isoDate(allDays[5]));
     const days=moved&&!hasSaturday?[...allDays.slice(0,5),allDays[6]]:allDays.slice(0,(showSunday||moved)?7:6),slotMap=groupBySlot(list);
     if(!list.length){
       mount.innerHTML=`${renderSession('Buổi sáng','SANG',days,slotMap,list)}${renderSession('Buổi chiều','CHIEU',days,slotMap,list)}`;
@@ -138,7 +139,7 @@
       const res=await callSodbEdgeRpcV67('layTietCuaToiTheoTuanV70468',[week,{token}],20000);
       if(!isCurrent())return;
       if(!res?.success)throw new Error(res?.message||'Không tải được Tiết của tôi.');
-      loadedWeek=week; loadedFrom=String(res.from||''); loadedTo=String(res.to||'');
+      myWeekendV1=res.weekend; loadedWeek=week; loadedFrom=String(res.from||''); loadedTo=String(res.to||'');
       rows=Array.isArray(res.data)?res.data:[]; rowById=new Map(rows.map(r=>[String(r.recordId||''),r]));
       fillSelect('myLessonsClassV70468',Array.isArray(res.classes)?res.classes:[], 'Tất cả lớp');
       fillSelect('myLessonsSubjectV70468',Array.isArray(res.subjects)?res.subjects:[], 'Tất cả môn');
@@ -146,7 +147,7 @@
       $('myLessonsRangeV70468').textContent=`Tuần ${week} · ${viDate(res.from)} – ${viDate(res.to)} · ${actualCount} đã ghi${pendingCount?` · ${pendingCount} chưa ghi`:''}`;
       $('myLessonsUpdatedV70468').textContent='Cập nhật '+new Intl.DateTimeFormat('vi-VN',{hour:'2-digit',minute:'2-digit'}).format(new Date());
       const writeHint=canWriteLessons()?'Bấm ô “Chưa ghi” để mở Nhập tiết theo TKB; ô đã ghi mở lại dữ liệu Sổ đầu bài. Ô trống vẫn cho nhập thủ công.':'BGH đang xem lịch cá nhân ở chế độ chỉ xem; để nhập/sửa tiết cần có quyền GVBM.';
-      $('myLessonsStatusV70468').textContent=[sodbWeek13NoticeV1(parseIso(loadedFrom)||weekStart(week)),rows.length?writeHint:'Tuần này chưa có tiết đã ghi hoặc TKB chính khóa của bạn.'].filter(Boolean).join(' ');
+      $('myLessonsStatusV70468').textContent=[sodbWeek13NoticeV1(parseIso(loadedFrom)||weekStart(week),myWeekendV1),rows.length?writeHint:'Tuần này chưa có tiết đã ghi hoặc TKB chính khóa của bạn.'].filter(Boolean).join(' ');
       loading=false;render();
     }catch(e){
       if(!isCurrent())return;

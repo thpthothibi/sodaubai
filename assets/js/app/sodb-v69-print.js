@@ -317,7 +317,7 @@ function layHtmlOnePageA3GiamThi(lop, tuan, bookMode) {
         if(isSpecial){
           tableBodyHtml=taoRowsSoDacBietPrintA3V45(res,mondayOfWeek);
         }else{
-          const thuArrFull = sodbBookDaysV1(res.matrix,mondayOfWeek,res.holidayDates);
+          const thuArrFull = sodbBookDaysV1(res.matrix,mondayOfWeek,res.holidayDates,res.weekend);
           thuArrFull.forEach((thuObj, dayIdx) => {
             const currentDate = new Date(mondayOfWeek);
             currentDate.setDate(mondayOfWeek.getDate() + thuObj.offset);

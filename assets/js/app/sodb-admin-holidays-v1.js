@@ -12,6 +12,17 @@
     const save = el('adminHolidaySaveV1');
     const status = el('adminHolidayStatusV1');
     const year = el('adminHolidayYearV1');
+    const panel=el('weekendOptions'),commit=el('weekendSave'),hint=el('weekendHint');
+    const mode=()=>panel.querySelector(':checked')?.value;
+    function preview(){
+      if(!loaded?.weekend)return loaded?'Cần cập nhật Supabase sodb-core-v69.':'';
+      const [sat,sun]=loaded.days.slice(5).map(x=>x.date.split('-').reverse().join('/'));
+      return {SAT:'Giữ lịch Thứ 7 '+sat+'.',SUN:'Chuyển TKB Thứ 7 '+sat+' sang Chủ nhật '+sun+'. Tiết đã ghi vẫn giữ ngày cũ.',BOTH:'Giữ TKB Thứ 7 '+sat+'. Mở Chủ nhật '+sun+' để nhập thủ công, không sao chép tiết.'}[mode()]||'';
+    }
+    panel.addEventListener('change',updateControls);
+    commit.addEventListener('click',()=>{
+      if(!busy&&loaded&&!changed()&&confirm('Áp dụng toàn trường cho tuần '+loaded.week+'? '+preview()+' Kiểm tra lại các lớp đã chốt trước khi đổi.'))request(true,true);
+    });
     let loaded = null;
     let busy = false;
 
@@ -20,6 +31,9 @@
     const original = () => loaded.days.filter(day => day.holiday).map(day => day.date);
     const changed = () => loaded && JSON.stringify(selected()) !== JSON.stringify(original());
     function updateControls() {
+      panel.disabled=busy||!loaded?.weekend||!!changed();
+      commit.disabled=panel.disabled||!mode()||mode()===loaded?.weekend;
+      hint.textContent=changed()?'Hãy lưu lịch nghỉ lễ trước khi chọn lịch cuối tuần.':preview();
       week.disabled = busy;
       reload.disabled = busy;
       days.disabled = busy || !loaded;
@@ -40,27 +54,27 @@
       }
     }
 
-    async function request(write = false) {
-      if (busy || (write && !changed())) return;
+    async function request(write = false, weekend = false) {
+      if (busy || (write && !weekend && !changed())) return;
       const token = getToken();
       if (!token) {
         status.textContent = 'Cần đăng nhập bằng tài khoản quản trị.';
         return;
       }
       const weekNumber = Number(week.value) || null;
-      const args = write
+      const args = weekend ? [{week:loaded.week,week1:loaded.week1,schoolYear:loaded.schoolYear,previous:loaded.weekend,mode:mode()},{token}] : write
         ? [{schoolYear: loaded.schoolYear, week1: loaded.week1, week: loaded.week, dates: selected(), previousDates: original()}, {token}]
         : [weekNumber, {token}];
       busy = true;
       status.className = 'small text-muted my-2';
-      status.textContent = write ? 'Đang lưu lịch nghỉ lễ…' : 'Đang tải lịch nghỉ lễ…';
+      status.textContent = weekend ? 'Đang lưu lịch cuối tuần…' : write ? 'Đang lưu lịch nghỉ lễ…' : 'Đang tải lịch nghỉ lễ…';
       if (!write) {
         loaded = null;
         days.replaceChildren();
       }
       updateControls();
       try {
-        const data = await callSodbEdgeRpcV67(write ? 'luuLichNghiLeV1' : 'layLichNghiLeV1', args);
+        const data = await callSodbEdgeRpcV67(weekend ? 'luuCuoiTuanV1' : write ? 'luuLichNghiLeV1' : 'layLichNghiLeV1', args);
         if (!data?.success || !Array.isArray(data.days)) {
           if (data?.conflict) loaded = null;
           throw new Error(data?.message || 'Máy chủ chưa hỗ trợ lịch nghỉ lễ.');
@@ -72,11 +86,12 @@
           return;
         }
         loaded = data;
+        for(const radio of panel.querySelectorAll('input'))radio.checked=radio.value===data.weekend;
         year.textContent = 'Năm học ' + data.schoolYear;
         week.value = String(data.week);
         days.replaceChildren();
         render(data);
-        status.textContent = write ? 'Đã lưu lịch nghỉ lễ. ' + (data.auditWarning || '') : '';
+        status.textContent = weekend ? 'Đã lưu lịch cuối tuần. '+(data.auditWarning||'') : write ? 'Đã lưu lịch nghỉ lễ. ' + (data.auditWarning || '') : '';
         if (write) {
           if (typeof sodbViewCacheV6 !== 'undefined') sodbViewCacheV6.clear();
           if (typeof invalidateBghWorkflowCacheV701 === 'function') invalidateBghWorkflowCacheV701();

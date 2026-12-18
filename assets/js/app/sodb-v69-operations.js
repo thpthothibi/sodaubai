@@ -651,7 +651,7 @@
         holidayNote.textContent=sodbHolidayNoticeV1(res.holidayDates);
         holidayNote.hidden=!holidayNote.textContent;
       }
-      if(res.foundCount===0&&!res.holidayDates?.length){
+      if(res.foundCount===0&&!res.holidayDates?.length&&!['SUN','BOTH'].includes(res.weekend)){
         tbody.innerHTML=`<tr><td colspan="12" class="text-warning py-3 text-center">Chưa có dữ liệu lớp ${escapeHtml(lop)} - Tuần ${tuan}</td></tr>`;
         applyChotV10(payload?.chot,!!(res?.compactBook||res?.bookType==='GDTC'||res?.bookType==='CHUYEN_DE'),payload?.ictPrintSignature,res?.matrix);
         applyBghApprovalV684(payload&&payload.bghDuyet,payload&&payload.chot);
@@ -675,7 +675,7 @@
         return;
       }
 
-      const thuArrFull = sodbBookDaysV1(res.matrix,mondayOfWeek,res.holidayDates);
+      const thuArrFull = sodbBookDaysV1(res.matrix,mondayOfWeek,res.holidayDates,res.weekend);
       let out='';
       thuArrFull.forEach((thuObj,dayIdx)=>{
         const currentDate=new Date(mondayOfWeek);

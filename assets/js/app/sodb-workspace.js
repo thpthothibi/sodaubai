@@ -65,7 +65,7 @@
     if (!current) return;
     document.querySelectorAll('.sodb-status-popover-v7032').forEach(el=>el.remove());
     const {res,context} = current, matrix = res.matrix || {};
-    const activeDays = sodbBookDaysV1(matrix,context.mondayOfWeek).map(d=>d.name);
+    const activeDays = sodbBookDaysV1(matrix,context.mondayOfWeek,res.holidayDates,res.weekend).map(d=>d.name);
     const filter = $('workspaceStatus').value;
     let matchCount = 0;
     $('workspaceWeekGrid').innerHTML = ['Sang','Chieu'].map((session,si)=>{
@@ -84,7 +84,7 @@
     }).join('');
     const total = Object.values(matrix).filter(occupied).length;
     $('workspaceBookStatus').textContent = !total ? `Chưa có dữ liệu lớp ${context.lop} – Tuần ${context.tuan}. Ô trống không có nghĩa là nghỉ học.` : filter === 'ALL' ? '' : `Có ${matchCount} ô tiết phù hợp với bộ lọc. Bản in A3 vẫn lấy đầy đủ dữ liệu tuần.`;
-    const calendarNotice=[sodbHolidayNoticeV1(res.holidayDates),sodbWeek13NoticeV1(context.mondayOfWeek)].filter(Boolean).join(' ');
+    const calendarNotice=[sodbHolidayNoticeV1(res.holidayDates),sodbWeek13NoticeV1(context.mondayOfWeek,res.weekend)].filter(Boolean).join(' ');
     if(calendarNotice)$('workspaceBookStatus').textContent=calendarNotice+' '+$('workspaceBookStatus').textContent;
     $('workspaceBookStatus').hidden = !calendarNotice && !!total && filter === 'ALL';
   }

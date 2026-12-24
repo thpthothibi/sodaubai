@@ -111,3 +111,123 @@ function clearMasterTeamV696(){document.getElementById('masterTeamIdV696').value
 function editMasterTeamV696(id){const x=masterDataV696.teams.find(t=>t.id===id);if(!x)return;document.getElementById('masterTeamIdV696').value=x.id;document.getElementById('masterTeamTeacherV696').value=x.taiKhoan;document.getElementById('masterTeamSubjectV696').value=x.mon;document.getElementById('masterTeamTitleV696').value=x.chucVu||'Tổ trưởng';document.getElementById('masterTeamModeV696').textContent='Sửa tổ/TTCM';}
 async function saveMasterTeamV696(){const p={id:document.getElementById('masterTeamIdV696').value,taiKhoan:document.getElementById('masterTeamTeacherV696').value,mon:document.getElementById('masterTeamSubjectV696').value,chucVu:document.getElementById('masterTeamTitleV696').value};try{setBusyV13(true,'Đang lưu tổ chuyên môn...');const r=await masterRpcV696('luuToChuyenMonAdminV696',[p]);if(!r?.success)throw new Error(r?.message||'Không lưu được.');showToastV9(r.message,'success');clearMasterTeamV696();masterLoadedV696=false;await taiDuLieuGocAdminV696(true);}catch(e){alertV13('❌ '+(e.message||e));}finally{setBusyV13(false);}}
 async function deleteMasterTeamV696(id){if(!await confirmV13('Xóa dòng tổ chuyên môn này? Tài khoản sẽ mất quyền TTCM tự động tương ứng sau khi đăng nhập lại.',{title:'Xóa tổ/TTCM',confirmText:'Xóa'}))return;try{setBusyV13(true,'Đang xóa tổ chuyên môn...');const r=await masterRpcV696('xoaToChuyenMonAdminV696',[id]);if(!r?.success)throw new Error(r?.message||'Không xóa được.');showToastV9(r.message,'success');masterLoadedV696=false;await taiDuLieuGocAdminV696(true);}catch(e){alertV13('❌ '+(e.message||e));}finally{setBusyV13(false);}}
+
+/* AI - phân công theo GVCN, dùng phiên quản trị hiện tại */
+(()=>{
+ const subject='Trí tuệ nhân tạo (AI)', clean=v=>String(v??'').trim(),
+ key=v=>clean(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]/g,''),
+ ai=v=>['ai','trituenhantao','trituenhantaoai'].includes(key(v)),
+ off=x=>['ngung','ngungdung','ngunghoatdong','inactive'].includes(key(x.trangThai||x.trang_thai))||x.active===false,
+ label=x=>clean(x).toUpperCase(), acct=x=>clean(x.taiKhoan);
+ function plan(d){
+  const groups=new Map(), counts=new Map(), rows=[];
+  for(const g of d.gvcns.filter(x=>!off(x))){
+   const a=acct(g), l=label(g.lop);
+   counts.set(l,(counts.get(l)||0)+1);
+   if(!groups.has(a))groups.set(a,[]);
+   groups.get(a).push(l);
+  }
+  const assignments=d.assignments.filter(x=>ai(x.mon));
+  for(const [a,ls] of groups){
+   const ts=d.teachers.filter(t=>acct(t)===a), t=ts[0];
+   const names=ls.map(l=>d.classes.filter(c=>label(c.tenLop)===l&&!off(c)));
+   const lop=names.map((v,i)=>v[0]?.tenLop||ls[i]);
+   const r={a,name:t?.hoTen||a,lop};rows.push(r);
+   if(!a||ts.length!==1||!t.active||!Array.isArray(t.mon)){r.note='Kiểm tra hồ sơ hoặc trạng thái GV';continue}
+   if(ls.some((l,i)=>!l||counts.get(l)!==1||names[i].length!==1)){r.note='Lớp thiếu, ngừng hoặc trùng GVCN';continue}
+   const own=assignments.filter(x=>acct(x)===a);
+   if(own.length>1||own.some(x=>off(x)||!x.id||!Array.isArray(x.lop)||clean(x.mon)!==subject)){
+    r.note='Kiểm tra phân công AI cũ, tên môn hoặc trạng thái';continue
+   }
+   const old=own[0], mon=t.mon.slice(), parts=mon.flatMap(m=>String(m).split(/[;,|\n]+/).map(clean));
+   if(parts.some(m=>ai(m)&&m!==subject)){r.note='Thống nhất tên AI trong hồ sơ';continue}
+   if(!parts.includes(subject)){
+    const slot=mon.findIndex(m=>!clean(m));
+    if(mon.length>=3&&(slot<0||mon.length>3))r.full=true;
+    else {
+     mon[slot<0?mon.length:slot]=subject;
+     while(mon.length<3)mon.push('');
+     if(!clean(t.hoTen)||[t.hoTen,t.cccd,t.email,t.chucVu].some(v=>/[*•]/.test(v||''))){r.note='Kiểm tra hồ sơ thiếu hoặc bị che';continue}
+     r.teacher={taiKhoan:t.taiKhoan,matKhauMoi:'',hoTen:t.hoTen,cccd:t.cccd||'',email:t.email||'',chucVu:t.chucVu||'',mon};
+    }
+   }
+   const prev=old?.lop||[], add=lop.filter(l=>!prev.some(p=>label(p)===label(l)));
+   if(add.length)r.assignment={id:old?.id||'',taiKhoan:t.taiKhoan,mon:subject,lop:[...prev,...add],trangThai:'Đang dùng',ghiChu:old?.ghiChu||''};
+   r.ready=!!(r.teacher||r.assignment);
+   r.note=[r.teacher?'Thêm môn vào hồ sơ':'',add.length?'Thêm lớp '+add.join(', '):'Đã có lớp',r.full?'Đủ 3 môn, kiểm tra quyền sau khi lưu':'',t.coCredential===false?'Thiếu tài khoản đăng nhập':'',
+   assignments.some(x=>!off(x)&&acct(x)!==a&&Array.isArray(x.lop)&&x.lop.some(p=>ls.includes(label(p))))?'Có GV khác cùng dạy AI':''].filter(Boolean).join(' · ');
+  }
+  return rows;
+ }
+ async function read(){
+  const d=await masterRpcV696('layDuLieuGocAdminV696');
+  if(!d?.success||!['gvcns','teachers','classes','assignments'].every(k=>Array.isArray(d[k])))throw Error(d?.message||'Thiếu dữ liệu gốc');
+  return d;
+ }
+ function mount(){
+  const editor=document.getElementById('masterAssignEditorV696');
+  if(!editor||document.getElementById('aiHomePanel'))return;
+  const box=document.createElement('section');box.id='aiHomePanel';box.className='border rounded p-3 mb-3 bg-light';
+  box.innerHTML=`<button type="button" class="btn btn-outline-primary fw-bold">Phân công AI cho tất cả GVCN</button>
+  <span class="small ms-2">Xem trước theo lớp chủ nhiệm</span>
+  <div hidden class="mt-2"><b>Trí tuệ nhân tạo (AI)</b> · Giữ lớp đã phân công. Không đổi thời khóa biểu hay quyền gửi KHBD. Giáo viên có thể phải đăng nhập lại.
+  <p class="my-2" role="status"></p><div class="table-responsive bg-white" style="max-height:340px"><table class="table table-sm"><thead class="table-light sticky-top"><tr><th>GVCN</th><th>Lớp</th><th>Xử lý</th></tr></thead><tbody></tbody></table></div>
+  <button type="button" class="btn btn-primary mt-2" disabled>Áp dụng</button>
+  <button type="button" class="btn btn-outline-secondary mt-2">Đóng</button></div>`;
+  editor.before(box);
+  const [preview,apply,close]=box.querySelectorAll('button'),panel=box.querySelector('div'),msg=box.querySelector('p'),body=box.querySelector('tbody');
+  let rows=[],stop=false,busy=false;
+  function draw(){
+   body.replaceChildren();
+   for(const r of rows){
+    const tr=body.insertRow();tr.className=r.error||r.ready===undefined||r.full?'table-warning':r.ok?'table-success':'';
+    for(const v of [r.name,r.lop.join(', '),r.note])tr.insertCell().textContent=v;
+   }
+  }
+  close.onclick=()=>{if(busy){stop=true;close.disabled=true}else{panel.hidden=true;rows=[];body.replaceChildren()}};
+  preview.onclick=async()=>{
+   preview.disabled=apply.disabled=close.disabled=true;panel.hidden=false;body.replaceChildren();msg.textContent='Đang đọc dữ liệu…';
+   try{
+    rows=plan(await read());draw();const n=rows.filter(r=>r.ready).length;
+    msg.textContent=rows.length+' GVCN · '+n+' cần cập nhật · '+rows.filter(r=>r.ready===undefined).length+' bị bỏ qua. Kiểm tra các dòng màu vàng.';
+    apply.textContent='Áp dụng cho '+n+' GVCN';apply.disabled=!n;
+   }catch(e){msg.textContent=String(e.message||e)}finally{preview.disabled=close.disabled=false}
+  };
+  apply.onclick=async()=>{
+   if(busy||apply.disabled)return;
+   busy=true;stop=false;preview.disabled=apply.disabled=true;close.textContent='Dừng sau giáo viên hiện tại';
+   let done=0;
+   try{
+    msg.textContent='Kiểm tra lại dữ liệu…';
+    if(JSON.stringify(plan(await read()))!==JSON.stringify(rows))throw Error('Dữ liệu đã thay đổi. Hãy xem trước lại.');
+    const todo=rows.filter(r=>r.ready);
+    for(const r of todo){
+     if(stop)break;
+     msg.textContent='Đang lưu '+(done+1)+'/'+todo.length+' · '+r.name;
+     let saved=false;
+     try{
+      for(const [method,p] of [['luuGiaoVienAdminV696',r.teacher],['luuPhanCongDayAdminV696',r.assignment]]){
+       if(!p)continue;
+       const res=await masterRpcV696(method,[p]);
+       if(!res?.success)throw Error(res?.message||'Không lưu được');
+       saved=true;
+      }
+      r.sent=true;r.note='Đang chờ đối chiếu';
+     }catch(e){r.error=true;r.note=(saved?'Đã lưu hồ sơ. ':'')+'Kiểm tra lại · '+String(e.message||e);if(!masterAuthV696()||/phiên|token|unauthorized/i.test(r.note))stop=true}
+     done++;draw();
+    }
+    masterLoadedV696=false;
+    const fresh=await read(),check=plan(fresh);
+    for(const r of todo)if(r.sent){
+     const x=check.find(v=>v.a===r.a);
+     r.ok=x?.ready===false&&JSON.stringify(x.lop)===JSON.stringify(r.lop);
+     r.error=!r.ok;r.note=r.ok?'Đã đối chiếu · '+x.note:'Chưa xác minh được. Xem trước lại.';
+    }
+    draw();masterDataV696=fresh;masterLoadedV696=true;renderAdminMasterDataV696();
+    msg.textContent='Đã xác minh '+todo.filter(r=>r.ok).length+'/'+todo.length+' GVCN cần cập nhật · '+(todo.length-done)+' chưa chạy. Kiểm tra dòng vàng và đăng nhập lại để thử môn AI.';
+   }catch(e){msg.textContent=String(e.message||e)+' Hãy xem trước lại để đối chiếu các thay đổi.'}
+   finally{busy=false;preview.disabled=close.disabled=false;close.textContent='Đóng'}
+  };
+ }
+ mount();
+})();

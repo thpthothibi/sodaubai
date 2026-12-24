@@ -14,7 +14,7 @@ async function masterRpcV696(method,args=[]){
 function masterTeacherNameV696(account){const t=masterDataV696.teachers.find(x=>x.taiKhoan===account);return t?.hoTen||account||'';}
 function masterOptionsV696(rows,valueKey,labelFn,selected){return (rows||[]).map(r=>`<option value="${escV696(r[valueKey])}" ${String(r[valueKey])===String(selected||'')?'selected':''}>${escV696(labelFn(r))}</option>`).join('');}
 function fillMasterDatalistsV696(){
-  const dl=document.getElementById('masterSubjectListV696');if(dl)dl.innerHTML=(masterDataV696.subjects||[]).map(x=>`<option value="${escV696(x)}"></option>`).join('');
+  const dl=document.getElementById('masterSubjectListV696');if(dl)dl.innerHTML=[...new Set([...(masterDataV696.subjects||[]),'Trí tuệ nhân tạo (AI)'])].map(x=>`<option value="${escV696(x)}"></option>`).join('');
   const teacherSelects=['masterAssignTeacherV696','masterGvcnTeacherV696','masterTeamTeacherV696'];
   teacherSelects.forEach(id=>{const el=document.getElementById(id);if(el){const cur=el.value;el.innerHTML='<option value="">-- Chọn giáo viên --</option>'+masterOptionsV696(masterDataV696.teachers,'taiKhoan',r=>`${r.hoTen} · ${r.taiKhoan}`,cur);if(cur)el.value=cur;}});
   const classSelect=document.getElementById('masterGvcnClassV696');if(classSelect){const cur=classSelect.value;classSelect.innerHTML='<option value="">-- Chọn lớp --</option>'+masterOptionsV696(masterDataV696.classes,'tenLop',r=>`${r.tenLop}${r.nhomSo?' · '+r.nhomSo:''}`,cur);if(cur)classSelect.value=cur;}

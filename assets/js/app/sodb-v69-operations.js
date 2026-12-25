@@ -1050,7 +1050,7 @@ document.getElementById('sodbForm').addEventListener('submit', function(e) {
         document.getElementById('viewLop').value=formData.lop;document.getElementById('viewTuan').value=formData.tuanHoc;
         // V55: ẩn ngay bài vừa dùng, sau đó bắt buộc hỏi lại backend để đồng bộ
         // toàn bộ danh sách còn lại của đúng Lớp + Môn + Tuần.
-        hideJustUsedLessonV55(formData.tenBaiDay);
+        // Không ẩn bài theo tên: hai tuần có thể cùng tên. Backend tải lại theo ID.
         loadDanhSachBaiDay(true);
       } else { 
         showToastV9("Lỗi: " + (res.message || "Không thể lưu dữ liệu."), "danger"); 
@@ -1230,8 +1230,8 @@ document.getElementById('sodbForm').addEventListener('submit', function(e) {
       if(res.program?.khbdMode==='NONE'||res.program?.lessonSource==='NHAP_THUC_TE'){
         notice.textContent='Chương trình nhập nội dung thực tế; không sử dụng KHBD tuần nguồn.';
       }else if(res.enabled){
-        for(const o of selectBai.options)if(o.value.startsWith('PLAN_'))o.textContent='Đôn tuần '+Number(res.sourceWeek)+' · '+o.textContent;
-        notice.textContent='Toàn trường: lấy KHBD tuần '+Number(res.sourceWeek)+' · ghi sổ tuần '+tuan+' · '+danhSachBaiDay1.length+' bài khả dụng.'+(danhSachBaiDay1.length?'':' Kiểm tra KHBD đã duyệt, đã tích nhận hoặc đã dạy.');
+        for(const o of selectBai.options)if(o.value.startsWith('PLAN_')&&!danhSachBaiDay1[Number(o.value.slice(5))]?.carryover)o.textContent='Đôn tuần '+Number(res.sourceWeek)+' · '+o.textContent;
+        notice.textContent='Toàn trường: lấy KHBD tuần '+Number(res.sourceWeek)+' · ghi sổ tuần '+tuan+' · '+danhSachBaiDay1.length+' bài khả dụng.'+(danhSachBaiDay1.some(p=>p.carryover)?' Có bài tồn tuần trước – được giữ riêng.':'')+(danhSachBaiDay1.length?'':' Kiểm tra KHBD đã duyệt, đã tích nhận hoặc đã dạy.');
       }else notice.textContent='KHBD tuần '+tuan+' · '+danhSachBaiDay1.length+' bài khả dụng.'+(danhSachBaiDay1.some(p=>p.carryover)?' Có bài tồn tuần trước.':'');
       selectBai.dataset.loadedContextV70465321=cacheKey;
     }).catch(err=>{
@@ -1452,4 +1452,82 @@ document.getElementById('sodbForm').addEventListener('submit', function(e) {
   const button=document.createElement('button');button.type='button';button.className='btn btn-outline-secondary btn-sm mb-2';button.textContent='Tải lại KHBD / cấu hình toàn trường';
   button.onclick=()=>loadDanhSachBaiDay(true);notice.before(button);
  }
+})();
+
+// HTB V4 – dedicated administrator tab, no data writes during review.
+(()=>{
+ const compare=document.getElementById('admin-khbd-compare-tab'),content=document.getElementById('pills-tabContent');
+ if(!compare||!content||document.getElementById('htbCarryTabV4'))return;
+ const li=document.createElement('li');li.className='nav-item';li.setAttribute('role','presentation');
+ const tab=document.createElement('button');tab.className='nav-link';tab.id='htbCarryTabV4';tab.type='button';tab.setAttribute('data-bs-toggle','pill');tab.setAttribute('data-bs-target','#htbCarryPanelV4');tab.setAttribute('role','tab');tab.textContent='Rà soát & khôi phục tiết tồn';li.append(tab);compare.closest('li').after(li);
+ const panel=document.createElement('div');panel.id='htbCarryPanelV4';panel.className='tab-pane fade';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);
+ panel.innerHTML=`<h5 class="fw-bold text-primary mb-3">Rà soát và khôi phục tiết tồn</h5>
+ <div class="alert alert-info py-2">Chỉ rà soát KHBD nội bộ đã nhận của các tuần trước. Không sửa nội dung, điểm, chữ ký hoặc trạng thái duyệt Sổ đầu bài.</div>
+ <div class="row g-2 align-items-end">
+ <div class="col-md-2"><label for="htbCarryFromV4" class="form-label">Từ tuần</label><input type="number" min="1" max="53" value="18" class="form-control" id="htbCarryFromV4"></div>
+ <div class="col-md-2"><label for="htbCarryToV4" class="form-label">Đến tuần</label><input type="number" min="1" max="53" value="18" class="form-control" id="htbCarryToV4"></div>
+ <div class="col-md-2"><label for="htbCarryClassV4" class="form-label">Lớp</label><input class="form-control" id="htbCarryClassV4" placeholder="VD: 10A02" maxlength="40"></div>
+ <div class="col-md-3"><label for="htbCarrySubjectV4" class="form-label">Môn</label><input class="form-control" id="htbCarrySubjectV4" placeholder="VD: Vật lý" maxlength="100"></div>
+ <div class="col-md-3"><label for="htbCarryTeacherV4" class="form-label">Giáo viên (không bắt buộc)</label><input class="form-control" id="htbCarryTeacherV4" placeholder="Tất cả giáo viên" maxlength="100"></div>
+ </div>
+ <div class="mt-3 d-flex gap-2 flex-wrap align-items-center"><button class="btn btn-primary" type="button" id="htbCarryScanV4">Rà soát tiết tồn</button>
+ <button class="btn btn-outline-secondary" type="button" id="htbCarryCsvV4" disabled>Xuất kết quả CSV</button></div>
+ <div class="mt-2" id="htbCarryStatusV4" aria-live="polite">Chọn lớp, môn và tuần cần kiểm tra.</div>
+ <div id="htbCarryStatsV4" class="d-flex gap-2 flex-wrap my-3"></div>
+ <div class="table-responsive"><table class="table table-sm table-bordered align-middle"><thead class="table-light"><tr><th>Tuần</th><th>Giáo viên</th><th>PPCT</th><th>Nội dung KHBD</th><th>Trạng thái</th><th>Khôi phục</th></tr></thead><tbody id="htbCarryRowsV4"></tbody></table></div>
+ <p class="small text-muted">Tiết đã dạy không thể khôi phục. KHBD nhận theo tuần cũ được hiển thị tự động nếu đủ lịch sử. Mất UUID: cần đối chiếu bản sao gốc và chọn đúng bài; không tự đoán theo PPCT. Mỗi lần chỉ khôi phục một liên kết.</p>`;
+ content.append(panel);
+ const $=id=>document.getElementById(id),from=$('htbCarryFromV4'),to=$('htbCarryToV4'),cls=$('htbCarryClassV4'),subject=$('htbCarrySubjectV4'),teacher=$('htbCarryTeacherV4'),scan=$('htbCarryScanV4'),csv=$('htbCarryCsvV4'),status=$('htbCarryStatusV4'),stats=$('htbCarryStatsV4'),body=$('htbCarryRowsV4');
+ const labels={PENDING:'Còn tồn',LEGACY_PENDING:'Còn tồn – nhận theo tuần',USED:'Đã dạy',USED_ORPHAN:'Đã dạy – mã cũ',REVIEW:'Cần đối chiếu',ORPHAN:'Mất liên kết KHBD',WILDCARD_REVIEW:'Nhận toàn khối – cần xác minh lớp'};
+ const auth=()=>({token:adminDangNhapInfo?.sessionToken||''});
+ let busy=false,ctx=null;
+ const filters=()=>({fromWeek:Number(from.value),toWeek:Number(to.value),lop:cls.value.trim().toUpperCase(),mon:subject.value.trim(),teacher:teacher.value.trim()});
+ function lock(v){busy=v;[from,to,cls,subject,teacher,scan].forEach(e=>e.disabled=v);csv.disabled=v||!ctx;body.querySelectorAll('button,select,input').forEach(e=>e.disabled=v);}
+ function reset(){ctx=null;body.replaceChildren();stats.replaceChildren();csv.disabled=true;}
+ for(const e of [from,to,cls,subject,teacher])e.addEventListener('input',()=>{reset();status.textContent='Bộ lọc thay đổi. Bấm Rà soát tiết tồn.';});
+ function cell(tr,v){const td=document.createElement('td');td.textContent=v??'';tr.append(td);return td;}
+ function badge(text,color){const span=document.createElement('span');span.className='badge text-bg-'+color;span.textContent=text;return span;}
+ function render(r,f){
+  ctx={r,f};body.replaceChildren();stats.replaceChildren();
+  stats.append(badge('Còn tồn: '+r.stats.pending,'primary'),badge('Đã dạy: '+r.stats.used,'success'),badge('Cần rà soát: '+r.stats.review,'warning'));
+  status.textContent='Năm học '+r.schoolYear+' · tuần hiện tại '+r.currentWeek+' · '+r.rows.length+' dòng'+(r.approved?'':' · KHBD hiện chưa duyệt, không cho sửa liên kết.');
+  if(!r.rows.length){const tr=document.createElement('tr');const td=cell(tr,'Không tìm thấy lịch sử đã nhận trong phạm vi này. Không tự suy ra tiết tồn.');td.colSpan=6;body.append(tr);}
+  for(const row of r.rows){
+   const tr=document.createElement('tr');cell(tr,row.week);cell(tr,row.tenGv);cell(tr,row.ppct||'—');const title=cell(tr,row.title||'KHBD gốc không còn xác định');
+   if(row.status==='ORPHAN'||row.status==='USED_ORPHAN'){const small=document.createElement('div');small.className='small text-muted text-break';small.textContent='Mã KHBD cũ: '+row.oldId;title.append(small);}
+   cell(tr,'').append(badge(labels[row.status]||row.status,['USED','USED_ORPHAN'].includes(row.status)?'success':['PENDING','LEGACY_PENDING'].includes(row.status)?'primary':'warning'));
+   const action=cell(tr,'');
+   if(row.status==='ORPHAN'&&row.options?.length&&row.selectedAt){
+    const select=document.createElement('select');select.className='form-select form-select-sm mb-2';select.add(new Option('— Chọn KHBD đúng theo bản sao —',''));for(const o of row.options)select.add(new Option('PPCT '+o.ppct+' — '+o.title,o.id));
+    const btn=document.createElement('button');btn.type='button';btn.className='btn btn-outline-primary btn-sm';btn.textContent='Khôi phục liên kết';
+    btn.onclick=async()=>{
+     if(busy||!ctx||!select.value)return alert('Cần chọn bài KHBD đã xác minh từ bản sao.');
+     const opt=row.options.find(o=>o.id===select.value);const reason=window.prompt('Ghi nguồn bằng chứng (tên file/bản sao KHBD gốc, ngày và PPCT). Chỉ tiếp tục nếu xác nhận chính xác liên kết cũ → mới.','');
+     if(!reason||reason.trim().length<10)return;
+     if(!await confirmV13('Xác nhận đã đối chiếu bản sao: '+row.lop+' · '+row.mon+' · tuần '+row.week+' · PPCT '+opt.ppct+' · '+opt.title+'? Chỉ thay mã liên kết nhận KHBD, không sửa Sổ đầu bài.',{title:'Khôi phục tiết tồn',confirmText:'Khôi phục'}))return;
+     lock(true);status.textContent='Đang kiểm tra lại và khôi phục...';
+     try{const x=await callSodbEdgeRpcV67('htbCarryRepairV4',[{...f,schoolYear:r.schoolYear,account:row.account,week:row.week,oldId:row.oldId,newId:opt.id,selectedAt:row.selectedAt,verified:true,reason:reason.trim()},auth()],30000);
+      if(!x?.success)throw Error(x?.message||'Không khôi phục được.');
+      reset();status.textContent=x.message+(x.auditWarning?' · '+x.auditWarning:'')+' · Bấm Rà soát lại để kiểm tra.';
+     }catch(e){reset();status.textContent='Lỗi hoặc kết quả chưa xác nhận: '+(e.message||e)+' · Rà soát lại trước khi thử tiếp.';}
+     finally{lock(false);}
+    };action.append(select,btn);
+   }else action.textContent=['PENDING','LEGACY_PENDING'].includes(row.status)?'Không cần sửa – giữ tiết tồn':(['USED','USED_ORPHAN'].includes(row.status)?'Bảo toàn':'Không tự khôi phục');
+   body.append(tr);
+  }
+ }
+ scan.onclick=async()=>{
+  if(busy||!auth().token)return;const f=filters();if(!f.lop||!f.mon||!Number.isInteger(f.fromWeek)||!Number.isInteger(f.toWeek)||f.fromWeek<1||f.toWeek>53||f.toWeek<f.fromWeek){status.textContent='Nhập đủ lớp, môn và khoảng tuần hợp lệ.';return;}
+  reset();lock(true);status.textContent='Đang đối chiếu KHBD đã nhận và Sổ đầu bài thực tế...';
+  try{const r=await callSodbEdgeRpcV67('htbCarryReviewV4',[f,auth()],30000);if(!r?.success)throw Error(r?.message||'Không rà soát được.');render(r,f);}
+  catch(e){status.textContent='Lỗi tải dữ liệu: '+(e.message||e)+' · Kiểm tra Edge V4 hoặc thử lại sau.';}
+  finally{lock(false);}
+ };
+ csv.onclick=()=>{
+  if(!ctx||busy)return;
+  const safe=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+  const rows=[['Năm học','Lớp','Môn','Tuần','Giáo viên','PPCT','Nội dung','Trạng thái','Mã KHBD'],...ctx.r.rows.map(r=>[ctx.r.schoolYear,r.lop,r.mon,r.week,r.tenGv,r.ppct,r.title,labels[r.status]||r.status,r.oldId])];
+  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(a=>a.map(safe).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='Ra_soat_tiet_ton_'+ctx.f.lop+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ };
 })();

@@ -375,6 +375,7 @@ function renderBatchPreviewV704645(){
   if(!batchPreviewV704645.length){body.innerHTML='<tr><td colspan="9" class="text-center text-muted py-4">Không có tiết phù hợp.</td></tr>';if(btn)btn.disabled=true;return;}
   body.innerHTML=batchPreviewV704645.map((r,i)=>{const selectable=['READY','READY_CREATE','READY_RESIGN'].includes(r.status);return `<tr data-batch-index="${i}"><td class="text-center"><input class="form-check-input batch-row-check-v704645" type="checkbox" ${selectable?'checked':'disabled'} onchange="capNhatBatchSummaryV704645()"></td><td><strong>${escV693(r.lop)}</strong><br><small>Khối ${escV693(r.khoi)}</small></td><td>${escV693(r.ngayDay)}<br><small>Thứ ${escV693(r.thu)} · ${escV693(r.buoi)} · Tiết ${escV693(r.tiet)}</small></td><td>${escV693(r.staffName)}<br><small>${escV693(r.staffTitle||'Nhân sự liên kết')}</small></td><td><input class="form-control form-control-sm batch-tietct-v704645" value="${escV693(r.tietCT||'')}" ${selectable?'':'disabled'}></td><td>${partnerPlanSelectV704636(r,selectable)}<input class="form-control form-control-sm batch-lesson-v704645" value="${escV693(r.lesson||(r.schoolPlanEnabled?'':document.getElementById('batchLessonDefaultV704645')?.value)||'')}" ${selectable?'':'disabled'}></td><td><strong>${escV693(r.rosterCount??'—')} / ${escV693(r.absentCount??0)}</strong>${r.exists?'<div class="small text-muted">Theo SĐB hiện có</div>':'<div class="small text-success">Mặc định điểm danh đủ</div>'}</td><td><input class="form-control form-control-sm batch-comment-v704645" value="${escV693(r.comment||document.getElementById('batchCommentV704645')?.value||'')}" ${selectable?'':'disabled'}></td><td>${batchStatusBadgeV704645(r)}</td></tr>`;}).join('');
   if(summary){summary.classList.remove('d-none');summary.innerHTML=`Tìm thấy <strong>${batchPreviewV704645.length}</strong> tiết theo khung đã đăng ký.`;}
+  body.querySelectorAll('tr[data-batch-index]').forEach(tr=>{const r=batchPreviewV704645[Number(tr.dataset.batchIndex)];if(r?.preserveExistingPlan)for(const el of tr.querySelectorAll('.batch-tietct-v704645,.batch-lesson-v704645'))el.readOnly=true;});
   body.querySelectorAll('.batch-partner-plan-v704636').forEach(sel=>{if(sel.value)chonBaiDoiTacV704636(sel);});
   capNhatBatchSummaryV704645();
 }
@@ -471,9 +472,11 @@ async function quanLyKhbdDoiTacV704636(action='LIST',id=''){
 function partnerPlanSelectV704636(r,selectable=true){
  const program=(typeof batchCatalogV704645!=='undefined'?batchCatalogV704645.programs:[])?.find(x=>x.id===r.programId);
  if(program?.lessonSource==='KHBD_TRUONG'&&program?.khbdMode!=='NONE'&&typeof r.schoolPlanEnabled==='undefined')return '<div class="small text-warning">Chưa nhận được KHBD nhà trường từ máy chủ. Kiểm tra đã deploy Edge Function bản .22 trở lên.</div>';
+ if(r.preserveExistingPlan)return '<div class="small text-muted">Giữ KHBD của tiết đã lưu'+(r.sourceWeek?' · tuần '+escV693(r.sourceWeek):'')+'</div>';
  if(!r.partnerPlanEnabled)return '';
  const label=r.schoolPlanEnabled?'nhà trường':'đối tác';
- const notice=r.planMessage?`<div class="small text-warning mb-1">${escV693(r.planMessage)}</div>`:'';
+ const sourceNotice=r.advanceKhbd?`<div class="small fw-semibold text-primary">Đôn KHBD tuần ${escV693(r.sourceWeek)} · ghi sổ tuần ${escV693(r.actualWeek)}</div>`:'';
+ const notice=sourceNotice+(r.planMessage?`<div class="small text-warning mb-1">${escV693(r.planMessage)}</div>`:'');
  if(!selectable){
   const plans=r.partnerPlans||[];
   return notice+(plans.length?`<div class="small border rounded p-2 mb-1"><strong>KHBD ${label} đã tải · ${plans.length} bài</strong><ul class="mb-1 ps-3">${plans.map(x=>`<li>PPCT ${escV693(x.tiet_ct)} · ${escV693(x.ten_bai)}</li>`).join('')}</ul><span class="text-muted">Danh sách tham khảo; tiết chưa đủ điều kiện ký. Chưa gán bài cho tiết.</span></div>`:(!notice?`<div class="small text-muted mb-1">Chưa có KHBD ${label} phù hợp với tuần/khối/lớp.</div>`:''));

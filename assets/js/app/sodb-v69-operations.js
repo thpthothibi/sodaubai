@@ -1046,7 +1046,7 @@ document.getElementById('sodbForm').addEventListener('submit', function(e) {
           resetPeriodFormAfterSaveV54();
         }
         invalidateSodbViewCacheV47(formData.lop,formData.tuanHoc);
-        delete lessonPlanCache[[formData.khoi,formData.lop,formData.monHoc,formData.tuanHoc].join('|')];
+        lessonPlanCache={};
         document.getElementById('viewLop').value=formData.lop;document.getElementById('viewTuan').value=formData.tuanHoc;
         // V55: ẩn ngay bài vừa dùng, sau đó bắt buộc hỏi lại backend để đồng bộ
         // toàn bộ danh sách còn lại của đúng Lớp + Môn + Tuần.
@@ -1096,7 +1096,7 @@ document.getElementById('sodbForm').addEventListener('submit', function(e) {
         // Không hiển thị ô YCCĐ ở tab nhập tiết; vẫn giữ dữ liệu KHBD tự động để tương thích dữ liệu cũ.
         yeuCauCanDat: plan.yeuCauCanDat || "",
         khbdId: plan.khbdId || plan.id || "",
-        lessonSource: "KHBD_TRUONG"
+        lessonSource: plan.lessonSource || "KHBD_TRUONG"
       };
     }
     return null;
@@ -1162,6 +1162,7 @@ document.getElementById('sodbForm').addEventListener('submit', function(e) {
 
   function lessonPlanCacheKeyV54(){
     return [
+      gvbmDangNhapInfo?.sessionToken||'',
       document.getElementById('khoi')?.value||'',
       document.getElementById('lop')?.value||'',
       getEffectiveMonHocV25(),
@@ -1208,51 +1209,39 @@ document.getElementById('sodbForm').addEventListener('submit', function(e) {
       return;
     }
 
-    let cacheKey = lessonPlanCacheKeyV54();
-    if (!forceRefresh && lessonPlanCache[cacheKey]) {
-      danhSachBaiDay1 = lessonPlanCache[cacheKey];
-      fillLessonSelect(selectBai, danhSachBaiDay1);
+    const cacheKey=lessonPlanCacheKeyV54();
+    delete selectBai.dataset.loadedContextV70465321;
+    selectBai.innerHTML='<option value="">-- Đang tải KHBD và cấu hình toàn trường... --</option>';
+    const notice=document.getElementById('khbdWeekNotice');
+    notice.textContent='Đang kiểm tra tuần nguồn do Admin thiết lập...';
+    if(lessonPlanPendingV47.has(cacheKey)&&!forceRefresh)return;
+    const serial=(lessonPlanRequestSerialV55[cacheKey]||0)+1;
+    lessonPlanRequestSerialV55[cacheKey]=serial;lessonPlanPendingV47.add(cacheKey);
+    const auth={token:gvbmDangNhapInfo?.sessionToken||'',dayThay:!!document.getElementById('isDayThayV683')?.checked,externalStaffId:document.getElementById('proxyExternalStaffIdV693')?.value||''};
+    const args=[mon,khoi,tuan,document.getElementById('ngayDay')?.value||'',document.getElementById('lop').value,auth];
+    callSodbEdgeRpcV67('layKhbdDonOptionsV2',args,30000).then(res=>{
+      if(lessonPlanRequestSerialV55[cacheKey]!==serial)return;
+      lessonPlanPendingV47.delete(cacheKey);
+      if(lessonPlanCacheKeyV54()!==cacheKey)return;
+      if(!res?.success||Number(res.actualWeek)!==Number(tuan)||!Array.isArray(res.rows))throw Error(res?.message||'Không đọc được cấu hình KHBD. Kiểm tra bản cập nhật Edge.');
+      if(typeof currentExternalProgramPolicyV7044!=='undefined')currentExternalProgramPolicyV7044=res.program||null;
+      danhSachBaiDay1=res.rows;
+      fillLessonSelect(selectBai,danhSachBaiDay1);
+      if(res.program?.khbdMode==='NONE'||res.program?.lessonSource==='NHAP_THUC_TE'){
+        notice.textContent='Chương trình nhập nội dung thực tế; không sử dụng KHBD tuần nguồn.';
+      }else if(res.enabled){
+        for(const o of selectBai.options)if(o.value.startsWith('PLAN_'))o.textContent='Đôn tuần '+Number(res.sourceWeek)+' · '+o.textContent;
+        notice.textContent='Toàn trường: lấy KHBD tuần '+Number(res.sourceWeek)+' · ghi sổ tuần '+tuan+' · '+danhSachBaiDay1.length+' bài khả dụng.'+(danhSachBaiDay1.length?'':' Kiểm tra KHBD đã duyệt, đã tích nhận hoặc đã dạy.');
+      }else notice.textContent='KHBD tuần '+tuan+' · '+danhSachBaiDay1.length+' bài khả dụng.'+(danhSachBaiDay1.some(p=>p.carryover)?' Có bài tồn tuần trước.':'');
       selectBai.dataset.loadedContextV70465321=cacheKey;
-      const carryCount=danhSachBaiDay1.filter(x=>x&&x.carryover).length;
-      document.getElementById('khbdWeekNotice').innerText = danhSachBaiDay1.length
-        ? `Đã nạp ${danhSachBaiDay1.length} bài cho Tuần ${tuan}${carryCount?` · có ${carryCount} KHBD còn tồn từ tuần trước`:''}.`
-        : `Không có KHBD khả dụng cho Khối ${khoi} — ${mon} — Tuần ${tuan}. Có thể KHBD chưa được duyệt, giáo viên chưa tích nhận tuần này, hoặc bài đã dùng hết.`;
-      return;
-    }
-
-    if(forceRefresh)delete lessonPlanCache[cacheKey];
-    selectBai.innerHTML = '<option value="">-- Đang tải kế hoạch tuần... --</option>';
-    // Request thường không chồng nhau; nhưng forceRefresh sau khi Lưu luôn được phép
-    // tạo request mới. Phản hồi của request cũ sẽ bị serial bên dưới loại bỏ.
-    if(lessonPlanPendingV47.has(cacheKey) && !forceRefresh)return;
-    const requestSerial=(lessonPlanRequestSerialV55[cacheKey]||0)+1;
-    lessonPlanRequestSerialV55[cacheKey]=requestSerial;
-    lessonPlanPendingV47.add(cacheKey);
-    google.script.run
-      .withSuccessHandler(function(dsBai) {
-        if(lessonPlanRequestSerialV55[cacheKey]!==requestSerial)return;
-        lessonPlanPendingV47.delete(cacheKey);
-        const rows=dsBai||[];
-        lessonPlanCache[cacheKey]=rows;
-        const currentKey=lessonPlanCacheKeyV54();
-        if(currentKey!==cacheKey)return;
-        danhSachBaiDay1 = rows;
-        fillLessonSelect(selectBai, danhSachBaiDay1);
-        selectBai.dataset.loadedContextV70465321=cacheKey;
-        const carryCount=danhSachBaiDay1.filter(x=>x&&x.carryover).length;
-        document.getElementById('khbdWeekNotice').innerText = danhSachBaiDay1.length
-          ? `Còn ${danhSachBaiDay1.length} bài khả dụng cho Tuần ${tuan}${carryCount?` · ${carryCount} bài tồn được ưu tiên ở đầu danh sách`:''}.`
-          : `Không còn KHBD khả dụng cho Khối ${khoi} — ${mon} — Tuần ${tuan}. Kiểm tra Kế hoạch bài dạy → KHBD của tôi hoặc bài đã dùng hết.`;
-      })
-      .withFailureHandler(function(err) {
-        if(lessonPlanRequestSerialV55[cacheKey]!==requestSerial)return;
-        lessonPlanPendingV47.delete(cacheKey);
-        const currentKey=lessonPlanCacheKeyV54();
-        if(currentKey!==cacheKey)return;
-        selectBai.innerHTML = '<option value="KHAC">➕ Nhập tên bài dạy khác...</option>';
-        document.getElementById('khbdWeekNotice').innerText = "Không tải được kế hoạch: " + err;
-      })
-      .getDanhSachBaiDayTheoMon(mon, khoi, tuan, document.getElementById('ngayDay')?.value||'', document.getElementById('lop').value, {token: gvbmDangNhapInfo ? gvbmDangNhapInfo.sessionToken : '', dayThay: !!document.getElementById('isDayThayV683')?.checked, externalStaffId: document.getElementById('proxyExternalStaffIdV693')?.value||''});
+    }).catch(err=>{
+      if(lessonPlanRequestSerialV55[cacheKey]!==serial)return;
+      lessonPlanPendingV47.delete(cacheKey);
+      if(lessonPlanCacheKeyV54()!==cacheKey)return;
+      danhSachBaiDay1=[];selectBai.innerHTML='<option value="">-- Không tải được KHBD --</option>';
+      delete selectBai.dataset.loadedContextV70465321;
+      notice.textContent='Không tải được KHBD/cấu hình: '+(err.message||err);
+    });
   }
 
   function dongBoTenBaiDay() {
@@ -1414,3 +1403,53 @@ document.getElementById('sodbForm').addEventListener('submit', function(e) {
       .xoaChuKyGiaoVienV21({token:gvbmDangNhapInfo.sessionToken});
   }
 
+
+
+// HTB — Quản trị → Hệ thống & nhật ký → Đôn KHBD toàn trường.
+(()=>{
+ const panel=document.getElementById('pills-system');
+ if(!panel||document.getElementById('htbAdvanceAdminV2'))return;
+ const box=document.createElement('section');box.id='htbAdvanceAdminV2';box.className='card mb-3 border-primary';
+ box.innerHTML=`<div class="card-header fw-bold">Đôn KHBD toàn trường</div><div class="card-body">
+ <div class="row g-2 align-items-end"><div class="col-md-4"><label class="form-label fw-semibold" for="htbAdvanceDateV2">Ngày thực dạy</label><input class="form-control" type="date" id="htbAdvanceDateV2"></div>
+ <div class="col-md-4"><label class="form-label fw-semibold" for="htbAdvanceWeekV2">Tuần KHBD nguồn</label><select class="form-select" id="htbAdvanceWeekV2" disabled></select></div>
+ <div class="col-md-4"><div class="form-check pb-2"><input class="form-check-input" type="checkbox" id="htbAdvanceEnableV2" disabled><label class="form-check-label fw-semibold" for="htbAdvanceEnableV2">Áp dụng toàn trường</label></div></div></div>
+ <p class="small mt-2 mb-2">Áp dụng tất cả môn học theo phân công, kể cả chương trình ngoài trường dùng KHBD nhà trường hoặc đối tác. Giữ nguyên ngày/tuần ghi sổ và KHBD gốc. Chương trình không dùng KHBD vẫn nhập thực tế.</p>
+ <div class="d-flex gap-2"><button class="btn btn-primary" type="button" id="htbAdvanceSaveV2" disabled>Lưu cấu hình toàn trường</button><button class="btn btn-outline-secondary" type="button" id="htbAdvanceLoadV2">Tải lại</button></div>
+ <div class="small mt-2" id="htbAdvanceStatusV2" role="status">Chọn ngày để tải cấu hình Supabase.</div></div>`;
+ panel.prepend(box);
+ const el=id=>document.getElementById(id),date=el('htbAdvanceDateV2'),week=el('htbAdvanceWeekV2'),enabled=el('htbAdvanceEnableV2'),save=el('htbAdvanceSaveV2'),reload=el('htbAdvanceLoadV2'),status=el('htbAdvanceStatusV2');
+ let ctx=null,busy=false;
+ const auth=()=>({token:adminDangNhapInfo?.sessionToken||''});
+ const sync=()=>{date.disabled=reload.disabled=busy;enabled.disabled=busy||!ctx||ctx.actualWeek>=53;week.disabled=enabled.disabled||!enabled.checked;save.disabled=busy||!ctx||(!ctx.enabled&&!enabled.checked)||(enabled.checked&&(!Number(week.value)||Number(week.value)<=ctx.actualWeek))||(ctx.enabled===enabled.checked&&(!enabled.checked||Number(week.value)===ctx.sourceWeek));};
+ function draw(r){
+  ctx=r;week.replaceChildren();for(let w=r.actualWeek+1;w<=53;w++)week.add(new Option('Tuần '+w,String(w)));
+  enabled.checked=r.enabled;week.value=String(r.enabled?r.sourceWeek:r.actualWeek+1);
+  status.textContent='Năm học '+r.schoolYear+' · tuần ghi sổ '+r.actualWeek+' · '+(r.enabled?'Đang áp dụng KHBD tuần '+r.sourceWeek:'Chưa bật đôn KHBD')+(r.auditWarning?' · '+r.auditWarning:'');
+ }
+ async function load(){
+  if(busy||!auth().token)return;ctx=null;busy=true;sync();status.textContent='Đang tải cấu hình từ Supabase...';
+  try{const r=await callSodbEdgeRpcV67('layKhbdDonAdminV2',[date.value,auth()]);if(!r?.success)throw Error(r?.message||'Không tải được');draw(r);}
+  catch(e){status.textContent='Lỗi: '+(e.message||e)+' · Kiểm tra đã triển khai Edge V2.';}
+  finally{busy=false;sync();}
+ }
+ date.value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ date.onchange=reload.onclick=load;enabled.onchange=week.onchange=sync;
+ save.onclick=async()=>{
+  if(busy||!ctx||save.disabled||!auth().token)return;
+  if(!await confirmV13(enabled.checked?'Áp dụng KHBD tuần '+week.value+' cho toàn trường ngày '+date.value+'?':'Tắt đôn KHBD ngày '+date.value+'?',{title:'Đôn KHBD',confirmText:'Lưu'}))return;
+  busy=true;sync();status.textContent='Đang lưu...';
+  try{
+   const r=await callSodbEdgeRpcV67('luuKhbdDonAdminV2',[{date:ctx.date,schoolYear:ctx.schoolYear,version:ctx.version,enabled:enabled.checked,sourceWeek:Number(week.value)},auth()]);
+   if(!r?.success)throw Error(r?.message||'Không lưu được');
+   draw(r);lessonPlanCache={};status.textContent='Đã lưu Supabase · '+status.textContent;showToastV9('Đã lưu cấu hình KHBD toàn trường','success');
+  }catch(e){ctx=null;status.textContent='Lỗi: '+(e.message||e)+' · Bấm Tải lại kiểm tra.';}
+  finally{busy=false;sync();}
+ };
+ const tab=document.querySelector('[data-bs-target="#pills-system"]');tab?.addEventListener('shown.bs.tab',load);
+ const notice=document.getElementById('khbdWeekNotice');
+ if(notice){
+  const button=document.createElement('button');button.type='button';button.className='btn btn-outline-secondary btn-sm mb-2';button.textContent='Tải lại KHBD / cấu hình toàn trường';
+  button.onclick=()=>loadDanhSachBaiDay(true);notice.before(button);
+ }
+})();
